@@ -14,9 +14,9 @@ const AI_MODEL=process.env.AI_MODEL||'openai/gpt-4o-mini';let aiOff=!process.env
 async function ai(sys,user,max){
  if(aiOff||aiCalls>=4)return null;aiCalls++;
  try{const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),25000);
-  const r=await fetch('https://models.github.ai/inference/chat/completions',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.GITHUB_TOKEN},body:JSON.stringify({model:AI_MODEL,max_tokens:max||250,temperature:.8,messages:[{role:'system',content:sys},{role:'user',content:user}]})});
+  const r=await fetch('https://models.github.ai/inference/chat/completions',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json',Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28',Authorization:'Bearer '+process.env.GITHUB_TOKEN},body:JSON.stringify({model:AI_MODEL,max_tokens:max||250,temperature:.8,messages:[{role:'system',content:sys},{role:'user',content:user}]})});
   clearTimeout(t);if(!r.ok){console.log('Sábio indisponível:',r.status,(await r.text()).slice(0,160));if(r.status===401||r.status===403||r.status===429)aiOff=true;return null}
-  const j=await r.json();return String(j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content||'').trim()||null;
+  const raw=await r.text();let j;try{j=JSON.parse(raw)}catch(e){console.log('Sábio respondeu algo estranho:',r.status,r.headers.get('content-type'),JSON.stringify(raw.slice(0,300)));aiOff=true;return null}return String(j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content||'').trim()||null;
  }catch(e){console.log('Sábio indisponível:',e.message);return null}
 }
 const SYS='Você é o sábio de um jogo infantil sobre slimes azuis fofos que vivem numa floresta e constroem uma vila. Escreva em português do Brasil, com frases curtas, alegres e próprias para crianças. Nunca fale de violência, política, marcas reais ou pessoas reais.';
