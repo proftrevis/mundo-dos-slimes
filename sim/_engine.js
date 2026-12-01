@@ -67,7 +67,7 @@ async function wikiSearch(q,s,d,opt){
 
 function Engine(S){
  S.disc=S.disc||{};S.inv=S.inv||[];S.lib=S.lib||{};S.memorial=S.memorial||[];S.villages=S.villages||[];S.history=S.history||[];S.culture=S.culture||{songs:[],legends:[],fest:null};if(S.pol===undefined)S.pol=0;if(S.era===undefined)S.era=0;
- S.ideas=S.ideas||[];S.paths=S.paths||[];S.friends=S.friends||{};S.taught=S.taught||{};
+ S.designs=S.designs||[];S.evo=S.evo||{hist:[],tries:0,wins:0};S.ideas=S.ideas||[];S.paths=S.paths||[];S.friends=S.friends||{};S.taught=S.taught||{};
  S.queue=S.queue||[];for(const x of S.slimes){const cap=Math.round(total(x)+40+S.slimes.length*3);if(!x.nextSplit||x.nextSplit>cap)x.nextSplit=cap}
  S.queue=S.queue||[];if(S.seasonIdx===undefined)S.seasonIdx=clock(S.steps).si;
  for(const x of S.slimes){x.facts=x.facts.filter(f=>safeText(f.f));x.chat=x.chat.filter(m=>m.r==='u'||safeText(m.t))}
@@ -120,7 +120,7 @@ function Engine(S){
  function gain(s,d,pts){
   if(!DOMS[d]||!(pts>0))return;
   const pn0=profName(s),l0=level(s);
-  if(has('observatorio'))pts*=1.15;pts*=learnMult();
+  if(has('observatorio'))pts*=1.15;pts*=learnMult()*gLearn(s,d)*(1+dBonus('comunicacao')*.5);
   s.k[d]=Math.round(((s.k[d]||0)+pts)*100)/100;
   if(profName(s)!==pn0)log(`${s.name} agora é ${profName(s)}!`);
   if(level(s)>l0)log(`${s.name} chegou ao nível ${level(s)}.`);
@@ -136,6 +136,7 @@ function Engine(S){
   c.nextSplit=Math.round(total(c)+25);
   const cov=DK.map(d=>[d,S.slimes.filter(x=>profOf(x)===d).length]).sort((a,b)=>a[1]-b[1]||Math.random()-.5);c.w[cov[0][0]]=6;c.focus={d:cov[0][0],n:80};
   pushChat(c,{r:'s',t:`Oi! Eu nasci do ${s.name}! Lembro de umas coisinhas que ele sabia, mas quero aprender as minhas próprias. Acho que vou gostar de ${DOMS[cov[0][0]].n.toLowerCase()}!`});
+  {const m=mateFor(s),h=inherit(s,m);c.g=h.g;c.par=[s.name,m?m.name:s.name];if(h.big)log(`${c.name} nasceu com uma mutação rara: ${GK.map(k=>[k,h.g[k]-genes(s)[k]]).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).map(([k,v])=>(v>0?'mais ':'menos ')+{cur:'curioso',dil:'dedicado',cri:'criativo',soc:'amigável'}[k])[0]} que os pais!`)}
   c.bornStep=S.steps||0;c.life=Math.round(DAYSTEPS*(96+Math.random()*48));libBoost(c);
   S.slimes.push(c);
   log(`${s.name} atingiu ${Math.floor(total(s))} de conhecimento e se dividiu! Nasceu ${name}.`);
@@ -201,7 +202,7 @@ function Engine(S){
  function chooseDomain(s,nd){
   if(s.focus&&s.focus.n>0){s.focus.n--;if(!s.focus.n)delete s.focus;return s.focus?s.focus.d:chooseDomain(s,nd)}
   const p=profOf(s);if(p){const crowd=S.slimes.filter(x=>profOf(x)===p).length>S.slimes.length/5;if(Math.random()>(crowd?.35:.12))return p}
-  let tot=0;const ws=DK.map(d=>{const w=(s.w[d]||1)*(1+nd[d]);tot+=w;return w});
+  let tot=0;const gg=genes(s);const ws=DK.map(d=>{const w=(s.w[d]||1)*(1+nd[d])*(gg.gd[d]||1);tot+=w;return w});
   let x=Math.random()*tot;for(let i=0;i<DK.length;i++){x-=ws[i];if(x<=0)return DK[i]}return DK[0];
  }
  function spotFor(s,want){
@@ -216,10 +217,10 @@ function Engine(S){
  function doTask(s,nd,last){
   const d=chooseDomain(s,nd);s.w[d]=s.w[d]||1;
   if(last){const sp=spotFor(s,TASK[d].spot);s.x=Math.round(sp.x*100)/100;s.y=Math.round(sp.y*100)/100;s.task=d}
-  const sk=s.k[d]||0,r=(1+sk/40)*techMult(d),mult=has('biblioteca')?1.25:1;
+  const sk=s.k[d]||0,gd=genes(s).dil,r=(1+sk/40)*techMult(d)*Math.sqrt(gd)*(1+dBonus('transporte')*.5)*(d==='natureza'?1+dBonus('cultivo'):1),mult=has('biblioteca')?1.25:1;
   if(d==='culinaria'&&S.res.frutas<1&&S.res.insetos<1){s.w[d]=Math.max(.2,s.w[d]-.3);return}
   let p=.3+.62*sk/(sk+25)+Math.min(.08,(S.res.ferramentas||0)*.004)-((S.res.frutas+S.res.refeicoes+S.res.insetos)<=.01?.12:0);
-  if(d==='saude'||d==='ciencia'||d==='arte')p+=.05;
+  if(d==='saude'||d==='ciencia'||d==='arte')p+=.05;p+=(gd-1)*.12;
   if(Math.random()<p){
    let txt='';const hz=has('horta')?1.3:1;
    if(d==='natureza'){const v=2.5*r*hz;add('frutas',v);add('mudas',.3);txt=`+${fmt(v)} frutas`}
@@ -227,7 +228,7 @@ function Engine(S){
    else if(d==='carpintaria'){if(has('oficina')&&S.res.madeira>=4&&Math.random()<.4){S.res.madeira-=3;add('ferramentas',1);txt='fiz uma ferramenta!'}else{const v=2*r;add('madeira',v);txt=`+${fmt(v)} madeira`}}
    else if(d==='pedra'){const v=1.6*r;add('pedra',v);txt=`+${fmt(v)} pedras`}
    else if(d==='culinaria'){const fr=S.res.frutas>=1,f=Math.min(fr?S.res.frutas:S.res.insetos,2);if(fr)S.res.frutas-=f;else S.res.insetos-=f;const v=f*(has('cozinha')?2:1.3)*(has('moinho')?1.5:1)*Math.min(2,r);add('refeicoes',v);txt=fr?`+${fmt(v)} refeições`:`espetinho de inseto! +${fmt(v)} refeições`}
-   else if(d==='ciencia'){const o=S.slimes.filter(x=>x!==s);if(o.length){const t=pick(o);gain(t,profOf(t)||'ciencia',.35*mult);txt=`ensinei algo a ${t.name}!`}else{gain(s,'ciencia',.2);txt='descobri algo!'}}
+   else if(d==='ciencia'){const o=S.slimes.filter(x=>x!==s);if(o.length){const t=pick(o);gain(t,profOf(t)||'ciencia',.35*mult*genes(s).soc);txt=`ensinei algo a ${t.name}!`}else{gain(s,'ciencia',.2);txt='descobri algo!'}}
    else if(d==='arte'){const v=.7*r*(has('atelie')?2:1);add('arte',v);txt=`+${fmt(v)} arte`}
    else if(d==='saude'){if(has('enfermaria')&&S.res.ervas>=2&&Math.random()<.5){S.res.ervas-=2;add('remedios',1);txt='fiz um remédio!'}else{const v=1.3*r;add('ervas',v);txt=`+${fmt(v)} ervas`}}
    else if(d==='defesa'){const v=1*r;S.alerta=Math.min(30,S.alerta+v);if(S.pred){S.pred.hp-=.5;txt='ajudei a espantar o bicho!'}else txt='ronda feita, tudo seguro'}
@@ -446,7 +447,7 @@ function Engine(S){
   const n=S.slimes.length;let base=n*.05;for(const s of S.slimes)base+=(s.k.ciencia||0)/500;
   for(const v of S.villages)base+=v.pop*.02;
   const m=1+.2*has('biblioteca')+.2*has('observatorio')+.2*known('escrita')+.3*known('imprensa')+.5*known('computador')+.5*has('antena')+.05*S.villages.length+(S.event&&S.event.k==='apagao'?-.3:0);
-  return base*m;
+  return base*m*(1+dBonus('energia'));
  }
  function research(){
   if(!S.cur||(S.cur!=='inv'&&known(S.cur)))S.cur=pickTarget();
@@ -455,7 +456,8 @@ function Engine(S){
   S.rp=(S.rp||0)+rpGain();
   if(S.cur==='inv'){
    const c=invCost();if(S.rp<c)return;S.rp-=c;
-   let nm;for(let i=0;i<30;i++){nm=pick(INV_A)+' '+pick(INV_B);if(!S.inv.includes(nm))break}
+   let nm=null;{const inv=S.slimes.slice().sort((a,b)=>genes(b).cri*(1+(b.k.ciencia||0))-genes(a).cri*(1+(a.k.ciencia||0)))[0];for(let i=0;i<25&&!nm;i++){const d=tryDesign(inv,null,true);if(d)nm=d.nome}}
+   if(!nm||S.inv.includes(nm))for(let i=0;i<30;i++){nm=pick(INV_A)+' '+pick(INV_B);if(!S.inv.includes(nm))break}
    S.invN=(S.invN||0)+1;S.inv.unshift(nm);if(S.inv.length>40)S.inv.length=40;
    const s=pick(S.slimes);gain(s,pick(DK),5);
    log(`${s.name} inventou: ${nm}! (invenção nº ${S.invN})`);hist(`${s.name} inventou ${nm}.`);
@@ -531,8 +533,106 @@ function Engine(S){
   let comp='';if(S.villages.length){const v=pick(S.villages),c=CULT.find(x=>x[0]===v.cult);const win=Math.random()<.5;comp=` Na competição de ${DOMS[c[1]].n.toLowerCase()} contra ${v.name}, ${win?'nossa vila ganhou':v.name+' ganhou'}!`;if(Math.random()<.5)hist(`Competição de ${DOMS[c[1]].n.toLowerCase()}: ${win?'vitória nossa':'vitória de '+v.name}.`)}
   log(`🎉 ${nome}! Todos dançaram na praça e ${s.name} cantou “${song}”.${comp}`);
  }
+ // ---- evolução: genes dos slimes e designs de invenções que evoluem sozinhos ----
+ const GK=['cur','dil','cri','soc'];
+ const gauss=()=>{let u=0;for(let i=0;i<4;i++)u+=Math.random();return (u-2)/.58};
+ const clampG=v=>Math.round(Math.max(.5,Math.min(2.2,v))*1000)/1000;
+ function newGenes(){const g={gd:{}};for(const k of GK)g[k]=clampG(1+gauss()*.08);for(const d of DK)g.gd[d]=clampG(1+gauss()*.1);return g}
+ function genes(s){if(!s.g)s.g=newGenes();return s.g}
+ function fitness(s){const n=(s.ok||0)+(s.err||0);return ((s.ok||0)+2)/(n+4)*Math.log(2+total(s))*(1+.1*(level(s)))}
+ function mateFor(s){const o=S.slimes.filter(x=>x!==s);if(!o.length)return null;let best=null;for(let i=0;i<3;i++){const c=pick(o);if(!best||fitness(c)>fitness(best))best=c}return best}
+ function inherit(a,b){
+  const A=genes(a),B2=b?genes(b):A,big=Math.random()<.06,sd=big?.22:.05,g={gd:{}};
+  const mix=(x,y)=>Math.random()<.5?x:y*.5+x*.5;
+  for(const k of GK)g[k]=clampG(mix(A[k],B2[k])+gauss()*sd);
+  for(const d of DK)g.gd[d]=clampG(mix(A.gd[d]||1,B2.gd[d]||1)+gauss()*sd*1.2);
+  return {g,big};
+ }
+ const gLearn=(s,d)=>{const g=genes(s);return Math.sqrt(g.cur)*(.6+.4*(g.gd[d]||1))};
+ function geneDay(){
+  const E2=S.evo;if(!S.slimes.length)return;const av={d:day()};for(const k of GK)av[k]=Math.round(S.slimes.reduce((a,s)=>a+genes(s)[k],0)/S.slimes.length*1000)/1000;
+  E2.hist.push(av);if(E2.hist.length>90)E2.hist.shift();
+ }
+ // designs: corpo + peças; cada peça só existe depois da descoberta que a libera
+ const PARTS={
+  rodas:{n:'rodas',req:'roda',u:{transporte:3,cultivo:.5}},vela:{n:'vela',req:'barco',u:{transporte:2,energia:1}},
+  asas:{n:'asas',req:'aviao',u:{transporte:4.5}},helice:{n:'hélice',req:'motor',u:{transporte:2.5,energia:1.5}},
+  chamine:{n:'chaminé',req:'fogo',u:{energia:2,moradia:1},bad:1},caldeira:{n:'caldeira',req:'vapor',u:{energia:3,transporte:1.5},bad:1},
+  catavento:{n:'cata-vento',req:'moinho_agua',u:{energia:3,cultivo:1}},painel:{n:'painel solar',req:'energia_solar',u:{energia:5,moradia:1}},
+  regador:{n:'regador',req:'irrigacao',u:{cultivo:3}},bracos:{n:'braços',req:'ferramentas',u:{cultivo:2,moradia:.5}},
+  robo:{n:'cérebro robô',req:'robos',u:{cultivo:3,comunicacao:2,transporte:1}},folhas:{n:'folhagem',req:null,u:{cultivo:1.5,moradia:1}},
+  janelas:{n:'janelas',req:'tijolo',u:{moradia:2.5,comunicacao:.5}},jarro:{n:'jarros',req:'ceramica',u:{cultivo:1,moradia:1}},
+  sino:{n:'sino',req:'metalurgia',u:{comunicacao:2}},bandeira:{n:'bandeira',req:'cordas',u:{comunicacao:1.5,transporte:.3}},
+  luzes:{n:'luzes',req:'eletricidade',u:{comunicacao:2.5,moradia:1.5}},antena:{n:'antena',req:'internet',u:{comunicacao:5}},
+  lente:{n:'luneta',req:'astronomia',u:{comunicacao:2,transporte:.5}},foguete:{n:'propulsor',req:'foguete',u:{transporte:6,energia:1},bad:1}
+ };
+ const PURP={transporte:{n:'transporte',ideal:[.8,.7]},energia:{n:'energia',ideal:[.9,1.4]},cultivo:{n:'cultivo',ideal:[1.2,.8]},comunicacao:{n:'comunicação',ideal:[.6,1.6]},moradia:{n:'moradia',ideal:[1.1,1.3]}};
+ const PNOUN={rodas:'Carrinho',vela:'Veleiro',asas:'Planador',helice:'Voador',chamine:'Fornalha',caldeira:'Locomotiva',catavento:'Cata-vento',painel:'Coletor solar',regador:'Regador',bracos:'Colhedeira',robo:'Robô ajudante',folhas:'Estufa',janelas:'Casinha',jarro:'Celeirinho',sino:'Sineta',bandeira:'Mastro',luzes:'Farolete',antena:'Torre de sinais',lente:'Observatório',foguete:'Foguetinho'};
+ const COR=h=>['Rubi','Âmbar','Ouro','Lima','Esmeralda','Turquesa','Safira','Anil','Lavanda','Rosa'][Math.floor(((h%360)+360)%360/36)];
+ const partsOk=()=>Object.keys(PARTS).filter(k=>!PARTS[k].req||known(PARTS[k].req));
+ function dFit(x){
+  const P=PURP[x.p];let f=0,cnt=0,bad=0;
+  for(const [k,c] of Object.entries(x.parts)){if(!c)continue;const pt=PARTS[k];if(!pt||(pt.req&&!known(pt.req)))return 0;f+=(pt.u[x.p]||0)*Math.pow(c,.7);cnt+=c;if(pt.bad)bad+=c}
+  f-=.35*cnt*cnt/(4+cnt);
+  f-=2.2*(Math.abs(x.b.w-P.ideal[0])+Math.abs(x.b.h-P.ideal[1]));
+  if(bad&&known('reciclagem'))f-=.6*bad;
+  const hd=Math.abs(((x.b.h1-x.b.h2)%360+540)%360-180);f+=Math.min(1.5,(S.res.arte||0)/400)*(hd>90&&hd<170?1:0);
+  if((x.p==='transporte'&&x.b.s===1)||(x.p==='moradia'&&x.b.s===3)||(x.p==='energia'&&x.b.s===2)||(x.p==='comunicacao'&&x.b.s===3)||(x.p==='cultivo'&&x.b.s===0))f+=1;
+  return Math.max(0,Math.round(f*100)/100);
+ }
+ function dName(x){const top=Object.entries(x.parts).filter(e=>e[1]).sort((a,b)=>(PARTS[b[0]].u[x.p]||0)*b[1]-(PARTS[a[0]].u[x.p]||0)*a[1])[0];return `${top?PNOUN[top[0]]:'Engenhoca'} ${COR(x.b.h1)}`}
+ function mutateD(x,other){
+  const y=JSON.parse(JSON.stringify(x));const ok=partsOk();
+  if(other&&Math.random()<.5){for(const k of Object.keys(other.parts))if(Math.random()<.5)y.parts[k]=other.parts[k];if(Math.random()<.5)y.b={...other.b}}
+  const n=1+Math.floor(Math.random()*3);
+  for(let i=0;i<n;i++){const r=Math.random();
+   if(r<.45){const k=pick(ok);y.parts[k]=Math.max(0,Math.min(4,(y.parts[k]||0)+(Math.random()<.6?1:-1)));if(!y.parts[k])delete y.parts[k]}
+   else if(r<.75){y.b.w=Math.round(Math.max(.4,Math.min(1.8,y.b.w+gauss()*.12))*100)/100;y.b.h=Math.round(Math.max(.4,Math.min(1.9,y.b.h+gauss()*.12))*100)/100}
+   else if(r<.9){y.b.h1=Math.round(y.b.h1+gauss()*40+360)%360;if(Math.random()<.5)y.b.h2=Math.round(y.b.h2+gauss()*60+360)%360}
+   else y.b.s=Math.floor(Math.random()*4);
+  }
+  for(const k of Object.keys(y.parts))if(PARTS[k].req&&!known(PARTS[k].req))delete y.parts[k];
+  return y;
+ }
+ function seedD(p){const ok=partsOk(),parts={};parts[pick(ok)]=1;return{p,b:{s:Math.floor(Math.random()*4),w:1,h:1,h1:Math.floor(Math.random()*360),h2:Math.floor(Math.random()*360)},parts}}
+ const bestD=p=>S.designs.filter(x=>x.p===p).sort((a,b)=>b.fit-a.fit)[0];
+ function dBonus(p){const b=bestD(p);return b?.3*(1-Math.exp(-b.fit/18)):0}
+ function tryDesign(s,p,quiet){
+  p=p||pick(Object.keys(PURP));const pool=S.designs.filter(x=>x.p===p).sort((a,b)=>b.fit-a.fit);
+  const par=pool.length&&Math.random()<.85?(Math.random()<.7?pool[0]:pick(pool)):null;
+  const oth=pool.length>1&&Math.random()<.35?pick(pool):null;
+  for(const x of pool)x.fit=dFit(x);
+  const cand=par?mutateD(par,oth):seedD(p);cand.fit=dFit(cand);S.evo.tries++;
+  const top=pool[0];
+  if(cand.fit>0&&(!top||cand.fit>top.fit+.05)){
+   const ver=(top?top.v:0)+1;const d={id:S.nextId++,p,b:cand.b,parts:cand.parts,fit:cand.fit,v:ver,by:s.name,gen:s.gen,d:day()};d.nome=dName(d)+(ver>1?' '+ver:'');
+   S.designs.push(d);
+   const ps=S.designs.filter(x=>x.p===p).sort((a,b)=>b.fit-a.fit);for(const x of ps.slice(4))S.designs.splice(S.designs.indexOf(x),1);
+   gain(s,pick(['ciencia','arte','construcao']),1.5);S.evo.wins++;
+   if(!quiet)log(`💡 ${s.name} desenhou sozinho um modelo novo de ${PURP[p].n}: ${d.nome} (${Object.entries(d.parts).map(([k,c])=>c+' '+PARTS[k].n).join(', ')}).`);
+   if(ver%5===0)hist(`${s.name} criou o ${d.nome}, a ${ver}ª versão de máquina de ${PURP[p].n}.`);
+   showcase(d);return d;
+  }
+  if(cand.fit>0&&Math.random()<.04&&!quiet){const pt=Object.keys(cand.parts)[0];if(pt)addFact(s,'ciencia',`Lição: Um protótipo com ${PARTS[pt].n} demais não funcionou; menos às vezes é melhor.`)}
+  return null;
+ }
+ function showcase(d){
+  const mine=S.buildings.filter(b=>b.type==='design');
+  const same=mine.find(b=>b.p===d.p);
+  if(same){same.did=d.id;same.nome=d.nome;return}
+  if(mine.length>=Math.min(5,1+Math.floor(S.slimes.length/15))||!canAfford({madeira:25,pedra:25}))return;
+  const sp=findSpot((Math.random()*2-1)*6,2);if(!sp)return;S.res.madeira-=25;S.res.pedra-=25;
+  S.buildings.push({id:S.nextId++,type:'design',p:d.p,did:d.id,nome:d.nome,x:sp.x,y:sp.y,owner:0,at:Date.now()});indexB();
+ }
+ function evoStep(){
+  if(S.steps%DAYSTEPS===0)geneDay();
+  if(S.steps%20!==0||!known('ferramentas'))return;
+  let tot=0;const ws=S.slimes.map(s=>{const w=Math.pow(genes(s).cri,3)*(1+(s.k.ciencia||0)+(s.k.arte||0)*.5+(s.k.construcao||0)*.5);tot+=w;return w});
+  let r=Math.random()*tot,s=S.slimes[0];for(let i=0;i<ws.length;i++){r-=ws[i];if(r<=0){s=S.slimes[i];break}}
+  const tries=genes(s).cri>1.15?2:1;for(let i=0;i<tries;i++)tryDesign(s);
+ }
  function civStep(){
-  research();
+  research();evoStep();
   if(S.steps%10===0){generations();colonies();pollution()}
   events();
   if(has('fabrica'))add('ferramentas',.1*cnt('fabrica'));
@@ -681,5 +781,5 @@ function Engine(S){
   if(!S.history.length){hist(`${S.slimes[0]?S.slimes[0].name:'Azulim'} acordou na clareira da floresta e a história da vila começou.`);for(const id of Object.keys(S.disc))hist(`A vila já sabia: ${DISC[id][0]}.`);hist(`A vila está na ${eraName(S.era)}.`)}
  }
  if(!S.ideasScanned){S.ideasScanned=1;for(const x of S.slimes)for(const m of x.chat)if(m.r==='u'&&m.t&&safeText(m.t))teachIdea(x,m.a||'Visitante',m.t)}
- return{S,T,inB,isWet,home,has,needs,run,talk,capOf,known,available,dcost,invCost,eraName,eraIcon,calcEra,rpGain,ageDays,lifeOf,yearOf,clock:()=>clock(S.steps),learnResearch,localResearch,researchPlan,log,get fruitTrees(){return fruitTrees},get treeCount(){return treeCount}};
+ return{S,T,inB,isWet,home,has,needs,run,talk,capOf,known,available,dcost,invCost,eraName,eraIcon,calcEra,rpGain,ageDays,lifeOf,yearOf,clock:()=>clock(S.steps),learnResearch,localResearch,researchPlan,log,genes,fitness,dBonus,PARTS,PURP,get fruitTrees(){return fruitTrees},get treeCount(){return treeCount}};
 }

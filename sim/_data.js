@@ -49,6 +49,7 @@ const B={
  antena:{n:'Torre de comunicação',tech:'internet',req:{ciencia:600},max:1,cost:{pedra:500,tijolos:500,ferramentas:100},d:'Liga as vilas: ideias viajam na hora.'},
  foguete:{n:'Plataforma de foguetes',tech:'foguete',req:{ciencia:900},max:1,cost:{pedra:1500,tijolos:1500,ferramentas:300},d:'De vez em quando um foguete sobe ao céu!'},
  custom:{n:'Construção inventada',req:{},max:0,cost:{},d:''},
+ design:{n:'Invenção dos slimes',req:{},max:0,cost:{},d:'Modelos de máquinas que os slimes desenharam sozinhos e que evoluem com o tempo.'},
  praca:{n:'Praça',req:{arte:30},cost:{pedra:25},d:'Mais bem-estar para todo mundo.'}
 };
 const NAMES='Gotinha Lírio Bambu Coral Faísca Pérola Cometa Estrela Trovão Aurora Luar Vagalume Sabiá Ipê Jabuti Caju Pitanga Acerola Jambo Graviola Maracujá Amora Framboesa Kiwi Melado Pudim Paçoca Quindim Brigadeiro Cocada Tapioca Mandioca Pequi Buriti Cajá Umbu Ingá Araçá Cambuci Jabuticaba Goiaba Manga Limão Hortelã Alecrim Sálvia Manjericão Canela Cravo Anis Gengibre Açafrão Baunilha Melissa Camomila Violeta Hortênsia Margarida Girassol Tulipa Orquídea Azaleia Begônia Bolha Anil Celeste Lume Pingo Safira Brisa Orvalho Neblina Cristal Marola Turquesa Índigo Lagoa Chuvisco Geleia Mirtilo Nuvem Riacho Cascata Seixo Garoa Azulão Fofura Musgo Pétala Bruma Sereno Tilápia Jujuba Pipoca Cacau Ameixa Ventinho'.split(' ');

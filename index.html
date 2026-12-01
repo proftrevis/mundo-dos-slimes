@@ -289,6 +289,46 @@ function drawTree(o,tm){
  }
 }
 function roof(cx,by,w,h,col){ctx.fillStyle=col;ctx.beginPath();ctx.moveTo(cx-w*.62,by);ctx.lineTo(cx,by-h);ctx.lineTo(cx+w*.62,by);ctx.closePath();ctx.fill()}
+// ---- invenções desenhadas pelos próprios slimes (montadas a partir das peças do design) ----
+function drawDesign(c,cx,by,w,d,tm){
+ const b=d.b,P=d.parts,bw=w*.62*b.w,bh=w*.42*b.h,c1=`hsl(${b.h1} 62% 56%)`,c2=`hsl(${b.h2} 70% 45%)`,t=tm/1000;
+ const lw=Math.max(1,w*.035);c.lineCap='round';
+ const yb=by-(P.rodas?w*.12:0),top=yb-bh;
+ // atrás do corpo
+ if(P.asas){c.fillStyle=c2;for(let i=0;i<Math.min(2,P.asas);i++){c.beginPath();c.ellipse(cx,yb-bh*(.55+i*.25),bw*.95+i*w*.05,bh*.14,0,0,7);c.fill()}}
+ if(P.caldeira){c.fillStyle='#5b5f66';c.beginPath();c.roundRect(cx-bw*.5-w*.2,yb-bh*.75,w*.24,bh*.75,w*.05);c.fill()}
+ if(P.foguete){for(let i=0;i<Math.min(2,P.foguete);i++){const f=.6+Math.random()*.4;c.fillStyle='#ffb02e';c.beginPath();c.moveTo(cx-bw*.5,yb-bh*(.3+i*.35));c.lineTo(cx-bw*.5-w*.28*f,yb-bh*(.2+i*.35));c.lineTo(cx-bw*.5,yb-bh*(.1+i*.35));c.fill()}}
+ // corpo
+ c.fillStyle=c1;c.beginPath();
+ if(b.s===1)c.ellipse(cx,yb-bh/2,bw/2,bh/2,0,0,7);
+ else if(b.s===2){c.moveTo(cx-bw/2,yb);c.lineTo(cx-bw*.18,top);c.lineTo(cx+bw*.18,top);c.lineTo(cx+bw/2,yb);c.closePath()}
+ else if(b.s===3)c.roundRect(cx-bw/2,top,bw,bh,Math.min(bw,bh)*.35);
+ else c.rect(cx-bw/2,top,bw,bh);
+ c.fill();c.fillStyle='rgba(255,255,255,.18)';c.fillRect(cx-bw*.35,top+bh*.12,bw*.7,bh*.08);
+ if(P.janelas){const n=Math.min(6,P.janelas*2);c.fillStyle=(Math.floor(t)%7)?'#ffe69a':'#cfe3f5';for(let i=0;i<n;i++){const col=i%3,row=Math.floor(i/3);c.fillRect(cx-bw*.3+col*bw*.22,top+bh*(.25+row*.32),bw*.14,bh*.18)}}
+ if(P.luzes){for(let i=0;i<P.luzes*2;i++){c.fillStyle=(Math.floor(t*2)+i)%2?'#ff5a5a':'#ffe14d';c.beginPath();c.arc(cx-bw*.4+i*bw*.8/Math.max(1,P.luzes*2-1),yb-bh*.08,w*.03,0,7);c.fill()}}
+ if(P.bracos){c.strokeStyle=c2;c.lineWidth=lw*1.4;for(const s of[-1,1]){const a=Math.sin(t*2+s)*.3;c.beginPath();c.moveTo(cx+s*bw*.45,yb-bh*.5);c.lineTo(cx+s*(bw*.45+w*.18),yb-bh*.5+w*.12+a*w*.1);c.stroke()}}
+ if(P.jarro){c.fillStyle='#c97b4a';for(let i=0;i<Math.min(3,P.jarro);i++){c.beginPath();c.ellipse(cx+bw*.5+w*.08+i*w*.1,by-w*.06,w*.045,w*.06,0,0,7);c.fill()}}
+ if(P.regador){c.strokeStyle=c2;c.lineWidth=lw*1.5;c.beginPath();c.moveTo(cx+bw*.45,yb-bh*.6);c.lineTo(cx+bw*.45+w*.2,yb-bh*.85);c.stroke();c.fillStyle='#7cc6ff';for(let i=0;i<3;i++){const k=((t*1.5+i/3)%1);c.beginPath();c.arc(cx+bw*.45+w*.22,yb-bh*.85+k*w*.35,w*.025,0,7);c.fill()}}
+ if(P.helice){const a=t*12;c.strokeStyle='#e8e8e8';c.lineWidth=lw*1.6;const hx=cx+bw*.5+w*.04,hy=yb-bh*.5;c.beginPath();c.moveTo(hx,hy-Math.cos(a)*w*.18);c.lineTo(hx,hy+Math.cos(a)*w*.18);c.stroke()}
+ // em cima: peças distribuídas pelo topo
+ const tops=['vela','chamine','catavento','painel','robo','folhas','sino','bandeira','antena','lente'].filter(k=>P[k]);
+ tops.forEach((k,i)=>{const x=cx+(tops.length===1?0:(i/(tops.length-1)-.5)*bw*.7),y=b.s===1?top+bh*.08:top,n=P[k];
+  if(k==='vela'){c.strokeStyle='#6b4528';c.lineWidth=lw;c.beginPath();c.moveTo(x,y);c.lineTo(x,y-w*.45);c.stroke();c.fillStyle='#fffaf0';for(let j=0;j<Math.min(2,n);j++){c.beginPath();c.moveTo(x+w*.02,y-w*(.42-j*.2));c.lineTo(x+w*.02,y-w*(.22-j*.2));c.lineTo(x+w*(.22-j*.04),y-w*(.24-j*.2));c.fill()}}
+  else if(k==='chamine'){c.fillStyle='#7d5a4a';c.fillRect(x-w*.05,y-w*.22,w*.1,w*.22);c.fillStyle='rgba(220,220,220,.6)';for(let j=0;j<n;j++){const k2=(t*.6+j*.3)%1;c.beginPath();c.arc(x+k2*w*.12,y-w*.25-k2*w*.3,w*(.04+k2*.05),0,7);c.fill()}}
+  else if(k==='catavento'){c.strokeStyle='#8a8f87';c.lineWidth=lw;c.beginPath();c.moveTo(x,y);c.lineTo(x,y-w*.35);c.stroke();c.fillStyle='#fff';const a=t*(1+n*.5);for(let j=0;j<4;j++){c.save();c.translate(x,y-w*.35);c.rotate(a+j*Math.PI/2);c.fillRect(0,-w*.025,w*.18,w*.05);c.restore()}}
+  else if(k==='painel'){c.fillStyle='#22406e';for(let j=0;j<Math.min(3,n);j++){c.save();c.translate(x+(j-(Math.min(3,n)-1)/2)*w*.14,y-w*.04);c.transform(1,0,-.5,1,0,0);c.fillRect(-w*.06,-w*.08,w*.12,w*.08);c.restore()}}
+  else if(k==='robo'){c.fillStyle='#c9ced8';c.beginPath();c.arc(x,y-w*.06,w*.1,Math.PI,0);c.fill();c.fillStyle=(Math.floor(t*3)%4)?'#3fe0ff':'#1a6c80';c.beginPath();c.arc(x,y-w*.08,w*.03,0,7);c.fill()}
+  else if(k==='folhas'){c.fillStyle='#4caf50';for(let j=0;j<n+1;j++){c.beginPath();c.arc(x+(j-n/2)*w*.07,y-w*.04-(j%2)*w*.04,w*.06,0,7);c.fill()}}
+  else if(k==='sino'){c.fillStyle='#e0b23a';const a=Math.sin(t*3)*.3;c.save();c.translate(x,y-w*.14);c.rotate(a);c.beginPath();c.moveTo(-w*.06,w*.1);c.quadraticCurveTo(-w*.06,-w*.04,0,-w*.05);c.quadraticCurveTo(w*.06,-w*.04,w*.06,w*.1);c.fill();c.restore()}
+  else if(k==='bandeira'){c.strokeStyle='#6b4528';c.lineWidth=lw;c.beginPath();c.moveTo(x,y);c.lineTo(x,y-w*.4);c.stroke();c.fillStyle=c2;const f=Math.sin(t*4)*w*.02;c.beginPath();c.moveTo(x,y-w*.4);c.lineTo(x+w*.2,y-w*.35+f);c.lineTo(x,y-w*.28);c.fill()}
+  else if(k==='antena'){c.strokeStyle='#9aa3b5';c.lineWidth=lw;c.beginPath();c.moveTo(x,y);c.lineTo(x,y-w*.55);c.stroke();for(let j=0;j<Math.min(3,n);j++){c.beginPath();c.moveTo(x-w*.08,y-w*(.2+j*.12));c.lineTo(x+w*.08,y-w*(.2+j*.12));c.stroke()}c.fillStyle=(Math.floor(t*2)%2)?'#ff5a5a':'#7a1f1f';c.beginPath();c.arc(x,y-w*.57,w*.03,0,7);c.fill()}
+  else if(k==='lente'){c.save();c.translate(x,y-w*.06);c.rotate(-.6);c.fillStyle='#6d7a8c';c.fillRect(0,-w*.035,w*.25,w*.07);c.fillStyle='#bfe3ff';c.fillRect(w*.23,-w*.035,w*.03,w*.07);c.restore()}
+ });
+ if(P.rodas){c.fillStyle='#2b2b2b';const n=Math.min(4,P.rodas+1);for(let i=0;i<n;i++){c.beginPath();c.arc(cx-bw*.35+i*bw*.7/Math.max(1,n-1),by-w*.1,w*.085,0,7);c.fill()}c.fillStyle='#999';for(let i=0;i<n;i++){c.beginPath();c.arc(cx-bw*.35+i*bw*.7/Math.max(1,n-1),by-w*.1,w*.03,0,7);c.fill()}}
+}
+const designOf=id=>(S.designs||[]).find(x=>x.id===id);
+function designThumb(d){const cv2=document.createElement('canvas');cv2.width=cv2.height=120;const c=cv2.getContext('2d');drawDesign(c,60,104,100,d,performance.now());return cv2.toDataURL()}
 function drawCustom(b,cx,by,w){
  const k=b.kind;
  if(k==='jardim'){ctx.fillStyle='#6fbf55';ctx.beginPath();ctx.ellipse(cx,by-w*.15,w*.45,w*.22,0,0,7);ctx.fill();const c=['#ff6b9a','#ffd34d','#fff','#c9b6ff','#ff8a3d'];for(let i=0;i<9;i++){ctx.fillStyle=c[i%5];ctx.beginPath();ctx.arc(cx-w*.32+(i%5)*w*.16,by-w*.22+Math.floor(i/5)*w*.12,w*.05,0,7);ctx.fill()}}
@@ -320,18 +360,20 @@ const VEH=[];let planeT=0;
 function vehicles(tm,dt){
  const want=[];const nvOf=t=>{const b=S.buildings.find(x=>x.type===t);return b?(b.nv||1):0};
  for(let i=0;i<nvOf('estabulo');i++)want.push('carroca');for(let i=0;i<nvOf('garagem')*2;i++)want.push('carro');for(let i=0;i<nvOf('estaleiro');i++)want.push('barco');
+ {const bd=(S.designs||[]).filter(x=>x.p==='transporte').sort((a,b)=>b.fit-a.fit)[0];if(bd&&bd.fit>2)for(let i=0;i<Math.min(3,1+Math.floor(bd.fit/5));i++)want.push('design');VEH.bd=bd}
  const hub=S.buildings.find(b=>b.type==='praca')||S.buildings[0];if(!hub)return[];
  while(VEH.length>want.length)VEH.pop();
  for(let i=0;i<want.length;i++){let v=VEH[i];if(!v||v.k!==want[i]){v=VEH[i]={k:want[i],x:hub.x,y:hub.y+1,route:[],ph:Math.random()*6};}
   if(!v.route.length){if(v.k==='barco'){const ws=waters.filter(w=>!w.f);if(!ws.length)continue;if(!isWet(T(Math.round(v.x),Math.round(v.y)))){const w0=ws[Math.floor(Math.random()*ws.length)];v.x=w0.x;v.y=w0.y}let x=Math.round(v.x),y=Math.round(v.y);for(let k=0;k<6;k++){const d=[[1,0],[-1,0],[0,1],[0,-1]][Math.floor(Math.random()*4)];if(T(x+d[0],y+d[1]).t==='W'){x+=d[0];y+=d[1];v.route.push([x,y])}}}
    else{const b=S.buildings[Math.floor(Math.random()*S.buildings.length)];const back=Math.random()<.5;let x=hub.x,y=hub.y+1;const pts=[];while(x!==b.x){x+=Math.sign(b.x-x);pts.push([x,y])}while(y!==b.y+1){y+=Math.sign(b.y+1-y);pts.push([x,y])}v.route=back?pts.reverse():pts;if(back){v.x=b.x;v.y=b.y+1}else{v.x=hub.x;v.y=hub.y+1}}}
-  const sp=v.k==='carro'?3:v.k==='barco'?.8:1.2;const tg=v.route[0];if(tg){const dx=tg[0]-v.x,dy=tg[1]-v.y,d=Math.hypot(dx,dy);if(d<.05)v.route.shift();else{const m=Math.min(d,sp*dt);v.x+=dx/d*m;v.y+=dy/d*m;v.dir=Math.abs(dx)>Math.abs(dy)?Math.sign(dx)||1:v.dir||1}}
+  const sp=v.k==='design'?2:v.k==='carro'?3:v.k==='barco'?.8:1.2;const tg=v.route[0];if(tg){const dx=tg[0]-v.x,dy=tg[1]-v.y,d=Math.hypot(dx,dy);if(d<.05)v.route.shift();else{const m=Math.min(d,sp*dt);v.x+=dx/d*m;v.y+=dy/d*m;v.dir=Math.abs(dx)>Math.abs(dy)?Math.sign(dx)||1:v.dir||1}}
  }
  return VEH;
 }
 function drawVehicle(v,tm){
  const z=cam.z*TS,x=sx(v.x+.5),y=sy(v.y+.6),d=v.dir||1;ctx.save();ctx.translate(x,y);ctx.scale(d,1);
- if(v.k==='carroca'){ctx.fillStyle='#8a5a34';ctx.fillRect(-z*.28,-z*.32,z*.5,z*.18);ctx.fillStyle='#c9a26b';ctx.fillRect(-z*.24,-z*.4,z*.42,z*.1);ctx.strokeStyle='#4a2f1c';ctx.lineWidth=Math.max(1,z*.04);ctx.beginPath();ctx.arc(-z*.16,-z*.12,z*.09,0,7);ctx.arc(z*.12,-z*.12,z*.09,0,7);ctx.stroke();drawSlimeAt(ctx,z*.36,-z*.05,z*.12,200,tm,v.ph,true,false)}
+ if(v.k==='design'){if(VEH.bd)drawDesign(ctx,0,0,z*.6,VEH.bd,tm)}
+ else if(v.k==='carroca'){ctx.fillStyle='#8a5a34';ctx.fillRect(-z*.28,-z*.32,z*.5,z*.18);ctx.fillStyle='#c9a26b';ctx.fillRect(-z*.24,-z*.4,z*.42,z*.1);ctx.strokeStyle='#4a2f1c';ctx.lineWidth=Math.max(1,z*.04);ctx.beginPath();ctx.arc(-z*.16,-z*.12,z*.09,0,7);ctx.arc(z*.12,-z*.12,z*.09,0,7);ctx.stroke();drawSlimeAt(ctx,z*.36,-z*.05,z*.12,200,tm,v.ph,true,false)}
  else if(v.k==='carro'){ctx.fillStyle=`hsl(${Math.floor(v.ph*60)} 70% 55%)`;ctx.beginPath();ctx.roundRect(-z*.3,-z*.36,z*.6,z*.22,z*.06);ctx.fill();ctx.beginPath();ctx.roundRect(-z*.16,-z*.5,z*.32,z*.16,z*.06);ctx.fill();ctx.fillStyle='#cfe8ff';ctx.fillRect(-z*.11,-z*.47,z*.22,z*.1);ctx.fillStyle='#222';ctx.beginPath();ctx.arc(-z*.17,-z*.13,z*.07,0,7);ctx.arc(z*.17,-z*.13,z*.07,0,7);ctx.fill()}
  else{ctx.fillStyle='#b5682f';ctx.beginPath();ctx.moveTo(-z*.3,-z*.3);ctx.lineTo(z*.3,-z*.3);ctx.lineTo(z*.2,-z*.15);ctx.lineTo(-z*.2,-z*.15);ctx.fill();ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(0,-z*.75);ctx.lineTo(0,-z*.32);ctx.lineTo(z*.25,-z*.36);ctx.fill();ctx.fillStyle='rgba(255,255,255,.35)';ctx.fillRect(-z*.4,-z*.14,z*.8,z*.03)}
  ctx.restore();
@@ -381,6 +423,7 @@ function drawB(b){
   case'garagem':box('#c9ccd3',w*.46);ctx.fillStyle='#6f7685';ctx.fillRect(cx-w*.3,by-w*.36,w*.6,w*.36);ctx.fillStyle='rgba(255,255,255,.25)';for(let k=0;k<4;k++)ctx.fillRect(cx-w*.3,by-w*.33+k*w*.09,w*.6,w*.02);ctx.fillStyle='#3b4252';ctx.fillRect(cx-w*.46,by-w*.52,w*.92,w*.08);break;
   case'hangar':ctx.fillStyle='#a9b3c2';ctx.beginPath();ctx.ellipse(cx,by,w*.5,w*.55,0,Math.PI,0);ctx.fill();ctx.fillStyle='#3b4252';ctx.beginPath();ctx.ellipse(cx,by,w*.26,w*.32,0,Math.PI,0);ctx.fill();ctx.fillStyle='#e8433f';ctx.fillRect(cx+w*.32,by-w*.75,w*.03,w*.3);ctx.fillRect(cx+w*.35,by-w*.75,w*.14,w*.07);break;
   case'custom':drawCustom(b,cx,by,w);break;
+  case'design':{const d=designOf(b.did);ctx.fillStyle='#c9c2b0';ctx.beginPath();ctx.ellipse(cx,by-w*.04,w*.48,w*.14,0,0,7);ctx.fill();if(d)drawDesign(ctx,cx,by-w*.06,w*.85,d,performance.now());if(cam.z>1.1&&b.nome){ctx.font=`600 ${Math.max(10,w*.2)}px "Baloo 2",sans-serif`;ctx.textAlign='center';ctx.fillStyle='rgba(0,0,0,.5)';ctx.fillText(b.nome,cx+1,by+w*.42);ctx.fillStyle='#fff';ctx.fillText(b.nome,cx,by+w*.41);ctx.textAlign='left'}break}
   case'fabrica':box('#8d6e63',w*.55);ctx.fillStyle='#6d4c41';for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(cx-w*.42+i*w*.28,by-w*.55);ctx.lineTo(cx-w*.28+i*w*.28,by-w*.75);ctx.lineTo(cx-w*.14+i*w*.28,by-w*.55);ctx.fill()}ctx.fillStyle='#5d4037';ctx.fillRect(cx+w*.25,by-w*1.1,w*.12,w*.55);{const k=(performance.now()/1400)%1;ctx.fillStyle=`rgba(120,120,120,${.5-k*.4})`;ctx.beginPath();ctx.arc(cx+w*.31+k*w*.2,by-w*1.15-k*w*.5,w*(.1+k*.15),0,7);ctx.fill()}win(-.2,.32);break;
   case'usina':for(let i=0;i<3;i++){ctx.fillStyle='#22406e';ctx.save();ctx.translate(cx-w*.3+i*w*.3,by-w*.2);ctx.transform(1,0,-.4,1,0,0);ctx.fillRect(-w*.12,-w*.18,w*.26,w*.2);ctx.strokeStyle='rgba(160,200,255,.6)';ctx.lineWidth=1;ctx.strokeRect(-w*.12,-w*.18,w*.26,w*.2);ctx.restore();ctx.fillStyle='#888';ctx.fillRect(cx-w*.31+i*w*.3,by-w*.05,w*.03,w*.07)}break;
   case'reciclagem':box('#4caf50',w*.42);roof(cx,by-w*.42,w,w*.24,'#2e7d32');ctx.strokeStyle='#fff';ctx.lineWidth=Math.max(1.5,w*.04);ctx.beginPath();ctx.arc(cx,by-w*.22,w*.11,0,5.5);ctx.stroke();ctx.fillStyle='#1e88e5';ctx.fillRect(cx-w*.48,by-w*.2,w*.1,w*.2);ctx.fillStyle='#fdd835';ctx.fillRect(cx+w*.38,by-w*.2,w*.1,w*.2);break;
@@ -564,13 +607,15 @@ function renderSlime(){
  <div><h3>Nível ${level(s)} · ${esc(profName(s))}</h3><p class="note">${fmt(t)} de ${s.nextSplit} pontos para se dividir em dois.</p><div class="prog"><span style="width:${Math.min(100,t/s.nextSplit*100)}%"></span></div></div>
  <div><h3>Agora: ${s.task?TASK[s.task].v:'descansando'}</h3><p class="note">${s.ok} acertos e ${s.err} erros até agora. Errar também ensina: cada erro dá mais conhecimento que um acerto, e às vezes vira uma lição.${s.focus?' Está focado em '+DOMS[s.focus.d].n.toLowerCase()+' por causa de uma conversa.':''}</p></div>
  <div><h3>Conhecimento</h3><div class="bars">${DK.map(d=>`<div class="bar"><span>${DOMS[d].n}</span><div class="t"><span style="width:${(s.k[d]||0)/max*100}%;background:${DOMS[d].c}"></span></div><em>${fmt(s.k[d]||0)}</em></div>`).join('')}</div></div>
+ ${(()=>{const g=E.genes(s),L={cur:['Curiosidade','aprende mais rápido'],dil:['Dedicação','trabalha melhor'],cri:['Criatividade','desenha invenções'],soc:['Amizade','ensina os outros']};const avg=k=>S.slimes.reduce((a,x)=>a+E.genes(x)[k],0)/S.slimes.length;
+  return `<div><h3>Genes</h3><p class="note">${s.par?`Filho de ${esc(s.par[0])}${s.par[1]!==s.par[0]?' com genes de '+esc(s.par[1]):''}. `:''}Os genes passam para os filhotes com pequenas mudanças. Os slimes que se saem melhor deixam mais filhotes, então a vila vai evoluindo sozinha.</p><div class="bars">${Object.keys(L).map(k=>`<div class="bar"><span title="${L[k][1]}">${L[k][0]}</span><div class="t"><span style="width:${Math.min(100,(g[k]-.5)/1.2*100)}%;background:${g[k]>=avg(k)?'#2f9b57':'#c4a32f'}"></span></div><em>${g[k]>=avg(k)?'+':''}${Math.round((g[k]/avg(k)-1)*100)}%</em></div>`).join('')}</div><p class="note">Gosta mais de: ${DK.slice().sort((a,b)=>(g.gd[b]||1)-(g.gd[a]||1)).slice(0,2).map(d=>DOMS[d].n.toLowerCase()).join(' · ')}.</p></div>`})()}
  <div><h3>O que ${esc(s.name)} sabe</h3>${s.facts.length?`<ul class="facts">${s.facts.slice().reverse().map(f=>`<li>${esc(f.f)}${f.src?` <a href="${esc(f.src)}" target="_blank" rel="noopener">fonte</a>`:''}</li>`).join('')}</ul>`:'<p class="note">Nada ainda.</p>'}</div>`;
 }
 function renderBuild(){
  const counts={};for(const b of S.buildings)counts[b.type]=(counts[b.type]||0)+1;
  $('#p-build').innerHTML=`<h3>Recursos da vila</h3><div class="res">${Object.keys(RES).map(r=>`<div><b>${fmt(S.res[r]||0)}</b>${RES[r]}<small style="display:block;font-size:11.5px">limite ${fmt(E.capOf?E.capOf(r):0)}</small></div>`).join('')}</div>
  <p class="note">Os slimes trabalham, constroem e plantam árvores sozinhos. Cada recurso tem um limite de armazenamento que cresce com a vila e com celeiros; o que sobra vira melhorias. Construções nunca ocupam árvores, riachos ou a margem deles, e o mundo cresce quando falta espaço.</p>
- <h3>Ideias ensinadas pelos visitantes</h3>${(S.ideas||[]).length?`<div class="blist">${S.ideas.map(i=>`<div class="bitem"><strong>${esc(i.nome)}${i.done?' · pronta':''}</strong><p>${i.done?'Os slimes já sabem fazer.':`Aprendendo: ${Math.min(99,Math.round((i.prog||0)/12*100))}%`}</p></div>`).join('')}</div>`:'<p class="note">Ensine os slimes a construir algo novo, por exemplo: “construam um jardim de flores”.</p>'}<h3>Construções</h3><div class="blist">${Object.entries(B).filter(([k])=>k!=='custom').map(([k,b])=>`<div class="bitem"><strong>${b.n}${counts[k]?' · '+counts[k]:''}${(()=>{const m=Math.max(0,...S.buildings.filter(x=>x.type===k).map(x=>x.nv||1));return m>1?' · nível '+m:''})()}</strong><p>${b.d}</p></div>`).join('')}</div>`;
+ <h3>Ideias ensinadas pelos visitantes</h3>${(S.ideas||[]).length?`<div class="blist">${S.ideas.map(i=>`<div class="bitem"><strong>${esc(i.nome)}${i.done?' · pronta':''}</strong><p>${i.done?'Os slimes já sabem fazer.':`Aprendendo: ${Math.min(99,Math.round((i.prog||0)/12*100))}%`}</p></div>`).join('')}</div>`:'<p class="note">Ensine os slimes a construir algo novo, por exemplo: “construam um jardim de flores”.</p>'}<h3>Construções</h3><div class="blist">${Object.entries(B).filter(([k])=>k!=='custom'&&k!=='design').map(([k,b])=>`<div class="bitem"><strong>${b.n}${counts[k]?' · '+counts[k]:''}${(()=>{const m=Math.max(0,...S.buildings.filter(x=>x.type===k).map(x=>x.nv||1));return m>1?' · nível '+m:''})()}</strong><p>${b.d}</p></div>`).join('')}</div>`;
 }
 function renderSaber(){
  const era=S.era||0,av=E.available?E.available():[],cur=S.cur;
@@ -583,6 +628,9 @@ function renderSaber(){
  <div><h3>Pesquisando agora</h3><p class="note">${cur==='inv'?'Uma invenção nova, nunca vista antes!':cur?`${esc(DISC[cur][0])}: ${esc(DISC[cur][5])}`:'Escolhendo o próximo estudo…'} · ${fmt(E.rpGain())} pontos de pesquisa por passo</p>${cur?`<div class="prog"><span style="width:${Math.min(100,(S.rp||0)/cost*100)}%"></span></div>`:''}</div>
  <div><h3>Descobertas</h3>${ERAS.map((n,i)=>`<p class="note" style="margin:4px 0 2px"><b>${n}</b></p><div class="chips" style="flex-wrap:wrap">${eraIds(i).map(k=>`<span class="chip" style="cursor:default;${S.disc[k]?'background:var(--slime2);border-color:var(--slime)':av.includes(k)?'':'opacity:.45'}" title="${esc(DISC[k][5])}">${S.disc[k]?'✓ ':''}${esc(DISC[k][0])}</span>`).join('')}</div>`).join('')}</div>
  <div><h3>Invenções dos slimes · ${S.invN||0}</h3>${(S.inv||[]).length?`<ul class="facts">${S.inv.slice(0,15).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<p class="note">Depois da última descoberta, os slimes começam a inventar coisas novas sem parar.</p>'}</div>
+ ${(()=>{const P=E.PURP,ds=S.designs||[],h=(S.evo&&S.evo.hist)||[];const f=h[0],l=h[h.length-1];const L={cur:'curiosidade',dil:'dedicação',cri:'criatividade',soc:'amizade'};
+  return `<div><h3>Laboratório de invenções</h3><p class="note">Os slimes mais criativos montam protótipos juntando peças. Quando um modelo funciona melhor que o anterior, ele vira a nova versão e ajuda a vila. Peças novas aparecem a cada descoberta. ${S.evo?`${S.evo.wins} modelos aprovados em ${S.evo.tries} tentativas.`:''}</p>${ds.length?`<div class="blist">${Object.keys(P).map(p=>{const d=ds.filter(x=>x.p===p).sort((a,b)=>b.fit-a.fit)[0];if(!d)return '';return `<div class="bitem" style="display:flex;gap:12px;align-items:center"><img src="${designThumb(d)}" width="72" height="72" alt="" style="flex:none;border-radius:10px;background:var(--slime2)"><div><strong>${esc(d.nome)}</strong><p>${esc(P[p].n[0].toUpperCase()+P[p].n.slice(1))} · versão ${d.v} · criado por ${esc(d.by)} · peças: ${Object.entries(d.parts).map(([k,c])=>c+' '+E.PARTS[k].n).join(', ')} · ajuda a vila em +${Math.round(E.dBonus(p)*100)}%</p></div></div>`}).join('')}</div>`:'<p class="note">Assim que a vila conhecer as ferramentas, os slimes começam a desenhar invenções.</p>'}</div>
+  <div><h3>Evolução dos genes</h3>${l?`<p class="note">Média da vila hoje: ${Object.keys(L).map(k=>`${L[k]} ${Math.round(l[k]*100)}${f&&f!==l?` (${l[k]>=f[k]?'+':''}${Math.round((l[k]-f[k])*100)} desde o dia ${f.d})`:''}`).join(' · ')}.</p>`:'<p class="note">Os slimes estão começando a guardar seus genes. Amanhã já dá para ver a primeira medida.</p>'}</div>`})()}
  <div><h3>Biblioteca</h3><p class="note">Saber guardado por slimes que viraram gotinhas de memória: ${fmt(Object.values(S.lib||{}).reduce((a,b)=>a+b,0))} pontos. Os filhotes aprendem com esses livros.</p></div>
  <div><h3>Outras vilas</h3>${(S.villages||[]).length?`<div class="blist">${S.villages.map(v=>`<div class="bitem"><strong>${esc(v.name)}</strong><p>Vila de ${esc(v.cult)} · ${v.pop} slimes · fundada no dia ${v.d}</p></div>`).join('')}</div>`:'<p class="note">Quando a vila ficar cheia, um grupo parte para fundar uma vila nova.</p>'}</div>`;
 }
