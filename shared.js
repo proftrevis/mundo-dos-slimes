@@ -232,7 +232,7 @@ async function wikiSearch(q,s,d,opt){
 
 function Engine(S){
  S.disc=S.disc||{};S.inv=S.inv||[];S.lib=S.lib||{};S.memorial=S.memorial||[];S.villages=S.villages||[];S.history=S.history||[];S.culture=S.culture||{songs:[],legends:[],fest:null};if(S.pol===undefined)S.pol=0;if(S.era===undefined)S.era=0;
- S.designs=S.designs||[];S.evo=S.evo||{hist:[],tries:0,wins:0};S.ideas=S.ideas||[];S.paths=S.paths||[];S.friends=S.friends||{};S.taught=S.taught||{};
+ for(const x of S.slimes)if(x.fala===undefined)x.fala=Math.min(40,8+level(x)*1.2);S.designs=S.designs||[];S.evo=S.evo||{hist:[],tries:0,wins:0};S.ideas=S.ideas||[];S.paths=S.paths||[];S.friends=S.friends||{};S.taught=S.taught||{};
  S.queue=S.queue||[];for(const x of S.slimes){const cap=Math.round(total(x)+40+S.slimes.length*3);if(!x.nextSplit||x.nextSplit>cap)x.nextSplit=cap}
  S.queue=S.queue||[];if(S.seasonIdx===undefined)S.seasonIdx=clock(S.steps).si;
  for(const x of S.slimes){x.facts=x.facts.filter(f=>safeText(f.f));x.chat=x.chat.filter(m=>m.r==='u'||safeText(m.t))}
@@ -301,7 +301,7 @@ function Engine(S){
   c.nextSplit=Math.round(total(c)+25);
   const cov=DK.map(d=>[d,S.slimes.filter(x=>profOf(x)===d).length]).sort((a,b)=>a[1]-b[1]||Math.random()-.5);c.w[cov[0][0]]=6;c.focus={d:cov[0][0],n:80};
   pushChat(c,{r:'s',t:`Oi! Eu nasci do ${s.name}! Lembro de umas coisinhas que ele sabia, mas quero aprender as minhas próprias. Acho que vou gostar de ${DOMS[cov[0][0]].n.toLowerCase()}!`});
-  {const m=mateFor(s),h=inherit(s,m);c.g=h.g;c.par=[s.name,m?m.name:s.name];if(h.big)log(`${c.name} nasceu com uma mutação rara: ${GK.map(k=>[k,h.g[k]-genes(s)[k]]).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).map(([k,v])=>(v>0?'mais ':'menos ')+{cur:'curioso',dil:'dedicado',cri:'criativo',soc:'amigável'}[k])[0]} que os pais!`)}
+  {const m=mateFor(s),h=inherit(s,m);c.g=h.g;c.brain=inheritBrain(s,m);c.fala=Math.round(Math.min(20,(s.fala||0)*.15*h.g.soc)*10)/10;c.par=[s.name,m?m.name:s.name];if(h.big)log(`${c.name} nasceu com uma mutação rara: ${GK.map(k=>[k,h.g[k]-genes(s)[k]]).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).map(([k,v])=>(v>0?'mais ':'menos ')+{cur:'curioso',dil:'dedicado',cri:'criativo',soc:'amigável'}[k])[0]} que os pais!`)}
   c.bornStep=S.steps||0;c.life=Math.round(DAYSTEPS*(96+Math.random()*48));libBoost(c);
   S.slimes.push(c);
   log(`${s.name} atingiu ${Math.floor(total(s))} de conhecimento e se dividiu! Nasceu ${name}.`);
@@ -366,8 +366,7 @@ function Engine(S){
  }
  function chooseDomain(s,nd){
   if(s.focus&&s.focus.n>0){s.focus.n--;if(!s.focus.n)delete s.focus;return s.focus?s.focus.d:chooseDomain(s,nd)}
-  const p=profOf(s);if(p){const crowd=S.slimes.filter(x=>profOf(x)===p).length>S.slimes.length/5;if(Math.random()>(crowd?.35:.12))return p}
-  let tot=0;const gg=genes(s);const ws=DK.map(d=>{const w=(s.w[d]||1)*(1+nd[d])*(gg.gd[d]||1);tot+=w;return w});
+  const sc=brainScores(s,nd),gg=genes(s);let tot=0;const ws=DK.map(d=>{const w=Math.exp(Math.max(-20,Math.min(20,sc[d])))*Math.pow(s.w[d]||1,.3)*(gg.gd[d]||1);tot+=w;return w});
   let x=Math.random()*tot;for(let i=0;i<DK.length;i++){x-=ws[i];if(x<=0)return DK[i]}return DK[0];
  }
  function spotFor(s,want){
@@ -398,11 +397,11 @@ function Engine(S){
    else if(d==='saude'){if(has('enfermaria')&&S.res.ervas>=2&&Math.random()<.5){S.res.ervas-=2;add('remedios',1);txt='fiz um remédio!'}else{const v=1.3*r;add('ervas',v);txt=`+${fmt(v)} ervas`}}
    else if(d==='defesa'){const v=1*r;S.alerta=Math.min(30,S.alerta+v);if(S.pred){S.pred.hp-=.5;txt='ajudei a espantar o bicho!'}else txt='ronda feita, tudo seguro'}
    else if(d==='agua'){const v=2.5*r*(has('fonte')?1.5:1);add('agua',v);txt=`+${fmt(v)} água`}
-   s.ok++;s.w[d]+=.5;gain(s,d,.15*mult);
+   s.ok++;s.w[d]+=.5;brainLearn(s,d,true,nd);gain(s,d,.15*mult);
    if(last)s.say='Consegui! '+txt;
   }else{
    const f=pick(TASK[d].f);
-   s.err++;s.w[d]=Math.max(.2,s.w[d]-.2);s.lastFail=d;gain(s,d,.25*mult);
+   s.err++;s.w[d]=Math.max(.2,s.w[d]-.2);s.lastFail=d;brainLearn(s,d,false,nd);gain(s,d,.25*mult);
    if(last)s.say='Ops… '+f[0]+'.';
    if(Math.random()<.5&&addFact(s,d,'Lição: '+f[1]))log(`${s.name} errou (“${f[0]}”) e aprendeu: ${f[1]}`);
   }
@@ -698,13 +697,26 @@ function Engine(S){
   let comp='';if(S.villages.length){const v=pick(S.villages),c=CULT.find(x=>x[0]===v.cult);const win=Math.random()<.5;comp=` Na competição de ${DOMS[c[1]].n.toLowerCase()} contra ${v.name}, ${win?'nossa vila ganhou':v.name+' ganhou'}!`;if(Math.random()<.5)hist(`Competição de ${DOMS[c[1]].n.toLowerCase()}: ${win?'vitória nossa':'vitória de '+v.name}.`)}
   log(`🎉 ${nome}! Todos dançaram na praça e ${s.name} cantou “${song}”.${comp}`);
  }
+ // ---- cérebro: uma rede neural pequena por slime que escolhe o trabalho; evolui pelos genes ----
+ // entradas por área: necessidade da vila, habilidade própria, lotação da profissão, perigo, noite, inverno, fome, viés
+ const BI=['need','skill','crowd','pred','night','winter','hungry','bias'];
+ function newBrain(){const b={};for(const d of DK){const r=[1,1,-2,d==='defesa'?1.5:0,0,0,(d==='natureza'||d==='culinaria')?.8:0,0];b[d]=r.map(x=>Math.round((x+gauss()*.15)*100)/100)}return b}
+ function brain(s){if(!s.brain)s.brain=newBrain();return s.brain}
+ let ctxStep=-1,CTX=null;
+ function brainCtx(){if(ctxStep===S.steps&&CTX)return CTX;const n=Math.max(1,S.slimes.length),pc={};for(const x of S.slimes){const p=profOf(x);if(p)pc[p]=(pc[p]||0)+1}const ck=clock(S.steps),r=S.res;
+  CTX={pc,n,pred:S.pred?1:0,night:ck.night?1:0,winter:ck.si===3?1:0,hungry:r.frutas+(r.insetos||0)+r.refeicoes*2<n*2?1:0};ctxStep=S.steps;return CTX}
+ function brainScores(s,nd){const b=brain(s),c=brainCtx(),mk=Math.max(1,...DK.map(d=>s.k[d]||0)),lb=s.lb||{},out={};
+  for(const d of DK){const w=b[d],x=[nd[d]||0,(s.k[d]||0)/mk*2,(c.pc[d]||0)/c.n*5,c.pred,c.night,c.winter,c.hungry,1];let z=lb[d]||0;for(let i=0;i<8;i++)z+=w[i]*x[i];out[d]=z}return out}
+ function brainProbs(s){const nd=needs(),sc=brainScores(s,nd);let t=0;const p={};for(const d of DK){p[d]=Math.exp(Math.max(-20,Math.min(20,sc[d])))*Math.pow(s.w[d]||1,.3)*(genes(s).gd[d]||1);t+=p[d]}for(const d of DK)p[d]/=t;return p}
+ function brainLearn(s,d,ok,nd){s.lb=s.lb||{};let v=(s.lb[d]||0)*.998;v+=ok?.03*((nd[d]||0)>0?1:.3):-.01;s.lb[d]=Math.round(Math.max(-1.5,Math.min(1.5,v))*1000)/1000;if(ok)s.ct=Math.round(((s.ct||0)+1+(nd[d]||0))*10)/10}
+ function inheritBrain(a,b){const A=brain(a),B2=b?brain(b):A,o={};const big=Math.random()<.06;for(const d of DK){const src=Math.random()<.5?A[d]:B2[d];o[d]=src.map(x=>Math.round(Math.max(-4,Math.min(4,x+gauss()*(big?.3:.08)))*100)/100)}return o}
  // ---- evolução: genes dos slimes e designs de invenções que evoluem sozinhos ----
  const GK=['cur','dil','cri','soc'];
  const gauss=()=>{let u=0;for(let i=0;i<4;i++)u+=Math.random();return (u-2)/.58};
  const clampG=v=>Math.round(Math.max(.5,Math.min(2.2,v))*1000)/1000;
  function newGenes(){const g={gd:{}};for(const k of GK)g[k]=clampG(1+gauss()*.08);for(const d of DK)g.gd[d]=clampG(1+gauss()*.1);return g}
  function genes(s){if(!s.g)s.g=newGenes();return s.g}
- function fitness(s){const n=(s.ok||0)+(s.err||0);return ((s.ok||0)+2)/(n+4)*Math.log(2+total(s))*(1+.1*(level(s)))}
+ function fitness(s){const n=(s.ok||0)+(s.err||0);return ((s.ok||0)+2)/(n+4)*Math.log(2+total(s))*(1+.1*(level(s)))*(.5+(s.ct||0)/(n+1))}
  function mateFor(s){const o=S.slimes.filter(x=>x!==s);if(!o.length)return null;let best=null;for(let i=0;i<3;i++){const c=pick(o);if(!best||fitness(c)>fitness(best))best=c}return best}
  function inherit(a,b){
   const A=genes(a),B2=b?genes(b):A,big=Math.random()<.06,sd=big?.22:.05,g={gd:{}};
@@ -715,7 +727,7 @@ function Engine(S){
  }
  const gLearn=(s,d)=>{const g=genes(s);return Math.sqrt(g.cur)*(.6+.4*(g.gd[d]||1))};
  function geneDay(){
-  const E2=S.evo;if(!S.slimes.length)return;const av={d:day()};for(const k of GK)av[k]=Math.round(S.slimes.reduce((a,s)=>a+genes(s)[k],0)/S.slimes.length*1000)/1000;
+  const E2=S.evo;if(!S.slimes.length)return;const av={d:day()};for(const k of GK)av[k]=Math.round(S.slimes.reduce((a,s)=>a+genes(s)[k],0)/S.slimes.length*1000)/1000;for(const [k,i] of [['bn',0],['bs',1],['bc',2]])av[k]=Math.round(S.slimes.reduce((a,s)=>a+DK.reduce((q,d)=>q+brain(s)[d][i],0)/DK.length,0)/S.slimes.length*100)/100;av.fit=Math.round(S.slimes.reduce((a,s)=>a+fitness(s),0)/S.slimes.length*100)/100;
   E2.hist.push(av);if(E2.hist.length>90)E2.hist.shift();
  }
  // designs: corpo + peças; cada peça só existe depois da descoberta que a libera
@@ -886,6 +898,25 @@ function Engine(S){
   if(S.queue.length<6&&safeText(tema)&&!S.queue.some(x=>x.tema===tema))S.queue.push({slime:s.id,tema});
   return safeText(tema)?`Ainda não sei responder isso… Vou pesquisar e te conto aqui no chat quando descobrir!`:'Hmm, esse assunto não é para slimes. Vamos falar da floresta, da vila ou de como construir coisas?';
  }
+ // ---- fala que evolui: nível de fala + personalidade, memória, pedidos de ajuda e humor ----
+ const falaTier=s=>{const f=s.fala||0;return f<8?0:f<25?1:f<55?2:3};
+ const FALA_N=['filhote','simples','fluente','eloquente'];
+ function voice(s,reply,author,fr,ctx){
+  const g=genes(s),t=falaTier(s),ck=clock(S.steps),n=S.slimes.length,r=S.res;
+  if(ctx.rude||ctx.unsafe)return reply;
+  if(t===0){const f=(reply.match(/^[^.!?]*[.!?]/)||[reply])[0].trim();return (f.length>90?f.slice(0,88)+'…':f)+' '+pick(['Hihi!','Eu gosto de aprender!','Ainda sou pequenininho…','Fala mais devagar? Hihi.'])}
+  let pre='',extras=[];
+  if(s.scared>0)pre='(ainda tremendo) ';else if(S.culture&&S.culture.fest&&S.culture.fest.until>(S.steps||0))pre='🎉 Hoje é festa na vila! ';else if(r.frutas+(r.insetos||0)+r.refeicoes*2<n*2)pre='Minha barriga está roncando, mas tudo bem… ';else if(ck.night&&Math.random()<.4)pre='*bocejo* ';
+  if(t>=2){
+   if(fr.t&&fr.n>1&&fr.t.sid===s.id&&Math.random()<.5){const dok=(s.ok||0)-fr.t.ok;if(dok>0)extras.push(`Lembra que você me ensinou sobre ${DOMS[fr.t.d].n.toLowerCase()}? Desde então acertei ${dok} ${dok>1?'vezes':'vez'} no trabalho!`)}
+   const nd=needs(),top=DK.slice().sort((a,b)=>nd[b]-nd[a])[0];
+   if(nd[top]>0&&!/\?\s*$/.test(reply)&&Math.random()<.35*(g.soc))extras.push(`Ah, a vila está precisando de ${DOMS[top].n.toLowerCase()}. Você sabe alguma coisa disso para me ensinar?`);
+   if(g.cri>1.04&&S.designs.length&&Math.random()<.3){const d=S.designs.slice().sort((a,b)=>b.d-a.d)[0];extras.push(`Sabia que estamos desenhando máquinas novas? A mais recente é o ${d.nome}!`)}
+   if(g.cur>1.04&&!/\?\s*$/.test(reply)&&Math.random()<.35)extras.push(pick(['E você, o que anda aprendendo?','Posso te fazer uma pergunta? Qual é a coisa mais legal que você já viu na natureza?','Tem algum lugar perto de você com árvores e riachos?']));
+  }
+  if(t>=3&&Math.random()<.3){const f0=s.facts.filter(x=>x.src&&safeText(x.f)),f1=f0.filter(x=>x.d===ctx.d),f=(f1.length?f1:f0).slice(-5);if(f.length){const x=pick(f).f;extras.push(`Aliás, outro dia eu li que ${x.charAt(0).toLowerCase()+x.slice(1)}`)}}
+  return pre+reply+(extras.length?' '+extras.slice(0,2).join(' '):'');
+ }
  function talk(s,author,text){
   BAD.lastIndex=0;const rude=BAD.test(text);BAD.lastIndex=0;const raw=String(text||'');
   text=clean(text).slice(0,400);const scrubbed=text.includes('[removido]')&&!raw.includes('[removido]');author=clean(author).slice(0,24)||'Visitante';
@@ -906,6 +937,7 @@ function Engine(S){
    gain(s,ds[0],Math.min(5,1+ds.reduce((a,d)=>a+hits[d],0)+(f.length>60?1:0))*mult);
    s.focus={d:ds[0],n:12};s.w[ds[0]]=(s.w[ds[0]]||1)+1.5;
   }
+  reply=voice(s,reply,author,fr,{rude,unsafe:!safeText(text),d:ds[0]});s.fala=Math.round(((s.fala||0)+genes(s).soc*(.8+.2*Math.random()))*10)/10;if(ds.length&&!rude&&safeText(text))fr.t={d:ds[0],ok:s.ok||0,sid:s.id};
   if(scrubbed)reply+=' (Tirei da conversa os contatos e dados pessoais que você escreveu, para te proteger.)';
   const g=total(s)-g0;
   const dn=ds.length?DOMS[ds[0]].n.toLowerCase():'';
@@ -917,7 +949,7 @@ function Engine(S){
  function learnResearch(s,tema,out,why,priv){
   if(priv||out.title)tema=out.title||'o que perguntaram';
   const g0=total(s),mult=has('biblioteca')?1.25:1;let n=0;
-  for(const a of out.learn){if(addFact(s,a.dominio,a.fato,a.fonte)){gain(s,a.dominio,2*mult);n++}}
+  for(const a of out.learn){if(addFact(s,a.dominio,a.fato,a.fonte)){gain(s,a.dominio,2*mult);n++}}s.fala=Math.round(((s.fala||0)+n*.4)*10)/10;
   const g=total(s)-g0;
   pushChat(s,{r:'sys',t:`${s.name} pesquisou${out.web?' na internet':''} sobre “${tema}”${why?', '+why:''}.`});
   pushChat(s,{r:'s',t:out.reply+(out.learn.length?'\n'+out.learn.map(a=>'• '+a.fato+(a.fonte?' (fonte: Wikipédia)':'')).join('\n'):''),g:g>0?`+${fmt(g)} de conhecimento`:''});
@@ -946,7 +978,7 @@ function Engine(S){
   if(!S.history.length){hist(`${S.slimes[0]?S.slimes[0].name:'Azulim'} acordou na clareira da floresta e a história da vila começou.`);for(const id of Object.keys(S.disc))hist(`A vila já sabia: ${DISC[id][0]}.`);hist(`A vila está na ${eraName(S.era)}.`)}
  }
  if(!S.ideasScanned){S.ideasScanned=1;for(const x of S.slimes)for(const m of x.chat)if(m.r==='u'&&m.t&&safeText(m.t))teachIdea(x,m.a||'Visitante',m.t)}
- return{S,T,inB,isWet,home,has,needs,run,talk,capOf,known,available,dcost,invCost,eraName,eraIcon,calcEra,rpGain,ageDays,lifeOf,yearOf,clock:()=>clock(S.steps),learnResearch,localResearch,researchPlan,log,genes,fitness,dBonus,PARTS,PURP,get fruitTrees(){return fruitTrees},get treeCount(){return treeCount}};
+ return{S,T,inB,isWet,home,has,needs,run,talk,capOf,known,available,dcost,invCost,eraName,eraIcon,calcEra,rpGain,ageDays,lifeOf,yearOf,clock:()=>clock(S.steps),learnResearch,localResearch,researchPlan,log,brain,falaTier,FALA_N,brainProbs,genes,fitness,dBonus,PARTS,PURP,get fruitTrees(){return fruitTrees},get treeCount(){return treeCount}};
 }
 
 const Mundo={ERAS,ERAI,DISC,EVENTS,CULT,DOMS,DK,RES,B,TASK,BUGS,PRED,ENC,WIKI,NAMES,FRUITC,MAXS,Engine,newState,wikiSearch,total,level,profOf,profName,detect,clean,safeText,clock,SEASONS,DAYSTEPS,words,h2,vn,fbm,fmt};
