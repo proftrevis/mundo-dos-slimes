@@ -123,6 +123,11 @@ a{color:var(--slime)}
 .msg.pub{align-self:center;background:none;border:1px dashed var(--line);color:var(--muted);font-size:13.5px;text-align:center;max-width:94%;border-radius:12px}
 .msg.pub b{color:var(--ink)}
 [hidden]{display:none!important}
+#away{position:absolute;inset:0;z-index:6;display:grid;place-items:center;background:rgba(10,20,14,.45);padding:14px}
+#away .card{background:var(--panel);color:var(--ink);border-radius:20px;max-width:440px;width:100%;max-height:90%;overflow:auto;padding:18px 20px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+#away h2{margin:0 0 4px;font-size:22px}#away ul{list-style:none;padding:0;margin:10px 0 14px;display:grid;gap:7px}#away li{font-size:15.5px;line-height:1.35}
+#moment{position:absolute;left:50%;bottom:78px;transform:translate(-50%,20px);background:linear-gradient(90deg,#ffd166,#ffb3c7);color:#3a2a00;padding:10px 18px;border-radius:16px;font-weight:700;max-width:86%;text-align:center;opacity:0;transition:opacity .5s,transform .5s;pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.25);z-index:4}
+#moment.on{opacity:1;transform:translate(-50%,0)}
 .minebar a.btn{text-decoration:none;display:inline-flex;align-items:center}
 .minebtn{margin-left:auto;background:#ffd166;color:#3a2a00;text-decoration:none;display:inline-flex;align-items:center;min-height:38px;font-size:14.5px}
 .minebar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-left:auto}
@@ -151,6 +156,8 @@ a{color:var(--slime)}
       <button id="mapsize" aria-label="Aumentar ou diminuir o mapa">⤢</button>
     </div>
     <div id="loading">Acordando a floresta…</div>
+    <div id="moment" role="status"></div>
+    <div id="away" hidden><div class="card" role="dialog" aria-labelledby="awayt"><h2 id="awayt">Enquanto você estava fora…</h2><p class="note" id="awayw"></p><ul id="awayl"></ul><button class="btn" id="awayok" type="button">Ver a vila</button></div></div>
   </section>
   <aside>
     <div class="tabs" role="tablist">
@@ -213,15 +220,52 @@ async function load(){
   syncV(first);
   if(!S.slimes.some(s=>s.id===selId))selId=S.slimes[0].id;
   if(first){const s=sel();cam.x=s.x+.5;cam.y=s.y-3;const l=$('#loading');if(l)l.remove()}
-  renderAll();
+  renderAll();moments(first);if(first)showAway();
  }catch(e){console.error(e);const l=$('#loading');if(l)l.textContent='O mundo ainda não acordou. Tente de novo em alguns minutos.'}
 }
 function syncV(first){
   const now=performance.now();
   for(const s of S.slimes){const v=V[s.id];if(!v)V[s.id]={x:s.x,y:s.y,tx:s.x,ty:s.y,ph:Math.random()*6};else{v.tx=s.x;v.ty=s.y}if(s.say&&!first){const st=now+Math.random()*30000;V[s.id].say={t:s.say,from:st,until:st+(MINE?6000:3500)}}}
 }
+/* ---------- "Enquanto você estava fora…" e momentos especiais ---------- */
+const VKEY=MINE?'slimes-visita-minha':'slimes-visita';
+function snapNow(){return{at:Date.now(),last:S.last,day:E.clock().day,n:S.slimes.length,maxId:Math.max(0,...S.slimes.map(s=>s.id)),era:S.era||0,disc:Object.keys(S.disc||{}),invN:S.invN||0,vil:(S.villages||[]).length,b:S.buildings.length,mem:(S.memorial||[]).length,lib:(S.memorial||[])[0]?S.memorial[0].name:''}}
+function saveSnap(){if(S)try{localStorage.setItem(VKEY,JSON.stringify(snapNow()))}catch(e){}}
+function showAway(){
+ let o=null;try{o=JSON.parse(localStorage.getItem(VKEY)||'null')}catch(e){}
+ if(!o||Date.now()-o.at<20*60e3||S.last<=o.last){saveSnap();return}
+ const it=[],nm=a=>a.slice(0,3).join(', ')+(a.length>3?` e mais ${a.length-3}`:'');
+ if((S.era||0)>o.era)it.push(`${E.eraIcon(S.era)} A vila entrou na <b>${esc(E.eraName(S.era))}</b>!`);
+ const born=S.slimes.filter(s=>s.id>o.maxId).map(s=>s.name);if(born.length)it.push(`🐣 ${born.length===1?'Nasceu':'Nasceram'} ${born.length} slime${born.length>1?'s':''}: ${esc(nm(born))}.`);
+ const gone=(S.memorial||[]).slice(0,Math.max(0,(S.memorial||[]).length-o.mem)).map(m=>m.name);if(gone.length&&gone.length<40)it.push(`💧 ${esc(nm(gone))} ${gone.length>1?'viraram gotinhas':'virou gotinha'} de memória, e o saber ficou na biblioteca.`);
+ const nd=Object.keys(S.disc||{}).filter(k=>!o.disc.includes(k)).map(k=>DISC[k][0]);if(nd.length)it.push(`🔬 ${nd.length>1?'Descobriram':'Descobriram'}: <b>${esc(nm(nd))}</b>.`);
+ const ni=(S.invN||0)-o.invN;if(ni>0&&S.inv&&S.inv[0])it.push(`⚙️ ${ni} invenç${ni>1?'ões':'ão'} nova${ni>1?'s':''}, como <b>${esc(S.inv[0])}</b>.`);
+ const ds=(S.designs||[]).filter(d=>d.id>o.maxId).sort((a,b)=>b.v-a.v);if(ds.length)it.push(`💡 Os slimes desenharam ${ds.length} modelo${ds.length>1?'s':''} novo${ds.length>1?'s':''} sozinhos. O melhor: <b>${esc(ds[0].nome)}</b>, de ${esc(ds[0].by)}.`);
+ const nb=S.buildings.length-o.b;if(nb>0)it.push(`🏗️ ${nb} construç${nb>1?'ões':'ão'} nova${nb>1?'s':''} na vila.`);
+ const nv=(S.villages||[]).length-o.vil;if(nv>0)it.push(`🏕️ Um grupo partiu e fundou ${nv>1?nv+' vilas novas':'a vila '+esc(S.villages[S.villages.length-1].name)}.`);
+ const fest=(S.history||[]).filter(h=>h.d>o.day&&/festa|lenda|canç/i.test(h.t)).slice(0,1);for(const h of fest)it.push(`🎉 ${esc(h.t)}`);
+ if(S.event&&EVENTS[S.event.k])it.push(`${EVENTS[S.event.k].i} Agora a vila enfrenta: <b>${esc(EVENTS[S.event.k].n)}</b>.`);
+ {const c=(S.chron||[]).find(c=>c.d>=o.day);if(c)it.unshift(`📖 ${esc(c.t)}`)}
+ if(!it.length)it.push('🌿 Foi um tempo tranquilo: os slimes trabalharam, colheram frutas e aprenderam coisas novas.');
+ const h=Math.round((Date.now()-o.at)/36e5),dd=E.clock().day-o.day;
+ $('#awayw').textContent=`Você ficou fora ${h<1?'menos de 1 hora':h<48?h+' hora'+(h>1?'s':''):Math.round(h/24)+' dias'}. No mundo dos slimes ${dd>1?`passaram ${dd} dias`:dd===1?'passou 1 dia':'passaram algumas horas'}.`;
+ $('#awayl').innerHTML=it.slice(0,8).map(x=>`<li>${x}</li>`).join('');$('#away').hidden=false;$('#awayok').focus();
+}
+$('#awayok').onclick=()=>{$('#away').hidden=true;saveSnap()};
+$('#away').onclick=e=>{if(e.target.id==='away'){$('#away').hidden=true;saveSnap()}};
+addEventListener('pagehide',saveSnap);document.addEventListener('visibilitychange',()=>{if(document.hidden)saveSnap()});
+// momentos: quando chega algo especial enquanto a página está aberta, aparece uma faixa no mapa
+const MOM=/💡|🎉|Descoberta!|entrou na|inventou|mutação rara|partiram para fundar|venceu|Problema na vila/;
+let momAt=0;const momQ=[];let momT=0;
+function moments(first){
+ const L=(S.log||[]).filter(l=>l.at>momAt);if(S.log&&S.log[0])momAt=Math.max(momAt,S.log[0].at);
+ if(first)return;
+ for(const l of L.filter(l=>MOM.test(l.t)).slice(0,5).reverse())momQ.push(l.t);
+ if(!momT)nextMoment();
+}
+function nextMoment(){const el=$('#moment');const t=momQ.shift();if(!t){momT=0;el.classList.remove('on');return}el.textContent=t.length>140?t.slice(0,137)+'…':t;el.classList.add('on');momT=setTimeout(()=>{el.classList.remove('on');momT=setTimeout(nextMoment,600)},6500)}
 /* ---------- vila própria: o mundo roda aqui no navegador ---------- */
-function mineCatchUp(){const n=Math.min(3000,Math.floor((Date.now()-(S.last||Date.now()))/12000));if(n>0){const t0=performance.now();let k=0;while(k<n&&performance.now()-t0<1500){const c=Math.min(50,n-k);E.run(c);k+=c}if(k>150)toast(`Enquanto você estava fora, sua vila viveu ${Math.round(k/300*24)} horas.`)}S.last=Date.now();saveMine()}
+function mineCatchUp(){const n=Math.min(3000,Math.floor((Date.now()-(S.last||Date.now()))/12000));if(n>0){const t0=performance.now();let k=0;while(k<n&&performance.now()-t0<1500){const c=Math.min(50,n-k);E.run(c);k+=c}}S.last=Date.now();saveMine()}
 let mineBusy=false;
 async function mineResearch(s,tema,wq,d,why){
  if(mineBusy)return null;mineBusy=true;
@@ -234,7 +278,7 @@ async function mineResearch(s,tema,wq,d,why){
 function mineTick(){
  if(!S)return;E.run(Math.max(1,Math.min(3000,Math.round((Date.now()-(S.last||Date.now()))/12000))));S.last=Date.now();
  if(S.steps%150===0||S.queue.length&&S.steps%10===0)mineResearch();
- syncV(false);saveMine();renderStats();if(curTab!=='chat')renderAll();else renderChips();
+ syncV(false);saveMine();moments(false);renderStats();if(curTab!=='chat')renderAll();else renderChips();
 }
 if(MINE){
  document.title='Minha vila de slimes';$('#minebtn').hidden=true;$('#minebar').hidden=false;
@@ -423,7 +467,7 @@ function drawB(b){
   case'garagem':box('#c9ccd3',w*.46);ctx.fillStyle='#6f7685';ctx.fillRect(cx-w*.3,by-w*.36,w*.6,w*.36);ctx.fillStyle='rgba(255,255,255,.25)';for(let k=0;k<4;k++)ctx.fillRect(cx-w*.3,by-w*.33+k*w*.09,w*.6,w*.02);ctx.fillStyle='#3b4252';ctx.fillRect(cx-w*.46,by-w*.52,w*.92,w*.08);break;
   case'hangar':ctx.fillStyle='#a9b3c2';ctx.beginPath();ctx.ellipse(cx,by,w*.5,w*.55,0,Math.PI,0);ctx.fill();ctx.fillStyle='#3b4252';ctx.beginPath();ctx.ellipse(cx,by,w*.26,w*.32,0,Math.PI,0);ctx.fill();ctx.fillStyle='#e8433f';ctx.fillRect(cx+w*.32,by-w*.75,w*.03,w*.3);ctx.fillRect(cx+w*.35,by-w*.75,w*.14,w*.07);break;
   case'custom':drawCustom(b,cx,by,w);break;
-  case'design':{const d=designOf(b.did);ctx.fillStyle='#c9c2b0';ctx.beginPath();ctx.ellipse(cx,by-w*.04,w*.48,w*.14,0,0,7);ctx.fill();if(d)drawDesign(ctx,cx,by-w*.06,w*.85,d,performance.now());if(cam.z>1.1&&b.nome){ctx.font=`600 ${Math.max(10,w*.2)}px "Baloo 2",sans-serif`;ctx.textAlign='center';ctx.fillStyle='rgba(0,0,0,.5)';ctx.fillText(b.nome,cx+1,by+w*.42);ctx.fillStyle='#fff';ctx.fillText(b.nome,cx,by+w*.41);ctx.textAlign='left'}break}
+  case'design':{const d=designOf(b.did);ctx.fillStyle='#c9c2b0';ctx.beginPath();ctx.ellipse(cx,by-w*.04,w*.48,w*.14,0,0,7);ctx.fill();if(d){drawDesign(ctx,cx,by-w*.06,w*.85,d,performance.now());if(d.d>=E.clock().day-1){const t=performance.now()/400;ctx.fillStyle='#fff6b0';for(let i=0;i<5;i++){const a=t+i*1.26,r=w*(.45+.08*Math.sin(t*2+i));const k=.5+.5*Math.sin(t*3+i*2);ctx.globalAlpha=k;ctx.beginPath();ctx.arc(cx+Math.cos(a)*r,by-w*.45+Math.sin(a)*r*.6,w*.035,0,7);ctx.fill()}ctx.globalAlpha=1}}if(cam.z>1.1&&b.nome){ctx.font=`600 ${Math.max(10,w*.2)}px "Baloo 2",sans-serif`;ctx.textAlign='center';ctx.fillStyle='rgba(0,0,0,.5)';ctx.fillText(b.nome,cx+1,by+w*.42);ctx.fillStyle='#fff';ctx.fillText(b.nome,cx,by+w*.41);ctx.textAlign='left'}break}
   case'fabrica':box('#8d6e63',w*.55);ctx.fillStyle='#6d4c41';for(let i=0;i<3;i++){ctx.beginPath();ctx.moveTo(cx-w*.42+i*w*.28,by-w*.55);ctx.lineTo(cx-w*.28+i*w*.28,by-w*.75);ctx.lineTo(cx-w*.14+i*w*.28,by-w*.55);ctx.fill()}ctx.fillStyle='#5d4037';ctx.fillRect(cx+w*.25,by-w*1.1,w*.12,w*.55);{const k=(performance.now()/1400)%1;ctx.fillStyle=`rgba(120,120,120,${.5-k*.4})`;ctx.beginPath();ctx.arc(cx+w*.31+k*w*.2,by-w*1.15-k*w*.5,w*(.1+k*.15),0,7);ctx.fill()}win(-.2,.32);break;
   case'usina':for(let i=0;i<3;i++){ctx.fillStyle='#22406e';ctx.save();ctx.translate(cx-w*.3+i*w*.3,by-w*.2);ctx.transform(1,0,-.4,1,0,0);ctx.fillRect(-w*.12,-w*.18,w*.26,w*.2);ctx.strokeStyle='rgba(160,200,255,.6)';ctx.lineWidth=1;ctx.strokeRect(-w*.12,-w*.18,w*.26,w*.2);ctx.restore();ctx.fillStyle='#888';ctx.fillRect(cx-w*.31+i*w*.3,by-w*.05,w*.03,w*.07)}break;
   case'reciclagem':box('#4caf50',w*.42);roof(cx,by-w*.42,w,w*.24,'#2e7d32');ctx.strokeStyle='#fff';ctx.lineWidth=Math.max(1.5,w*.04);ctx.beginPath();ctx.arc(cx,by-w*.22,w*.11,0,5.5);ctx.stroke();ctx.fillStyle='#1e88e5';ctx.fillRect(cx-w*.48,by-w*.2,w*.1,w*.2);ctx.fillStyle='#fdd835';ctx.fillRect(cx+w*.38,by-w*.2,w*.1,w*.2);break;
@@ -483,7 +527,7 @@ function drawPred(P,tm){
  ctx.fillStyle='#fff';ctx.font=`800 ${Math.max(10,s*.3)}px sans-serif`;ctx.textAlign='center';ctx.fillText('!',x,y-s*1.55+Math.max(4,s*.1));ctx.textAlign='left';
 }
 const worldClock=()=>Mu.clock((S.steps||0)+Math.max(0,(Date.now()-S.last)/12000));
-function darkness(h){if(h>=7&&h<17.5)return 0;if(h>=17.5&&h<20)return (h-17.5)/2.5*.62;if(h>=5&&h<7)return (7-h)/2*.62;return .62}
+function darkness(h){if(h>=7&&h<17.5)return 0;if(h>=17.5&&h<20)return (h-17.5)/2.5*.4;if(h>=5&&h<7)return (7-h)/2*.4;return .4}
 const lc=document.createElement('canvas'),lx=lc.getContext('2d');const parts=[];
 const TINT=['rgba(255,190,220,.05)','rgba(255,225,120,.07)','rgba(225,120,30,.13)','rgba(225,238,255,.24)'];
 function drawSky(tm,dt){
@@ -592,7 +636,7 @@ const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'agora mesmo':m===1?'há 1 minuto':m<60?`há ${m} minutos`:`há ${Math.round(m/60)} h`};
 function renderStats(){
  const area=(S.bounds.x1-S.bounds.x0-1)*(S.bounds.y1-S.bounds.y0-1),homes=S.buildings.filter(b=>B[b.type].home).length;
- $('#stats').innerHTML=`<span><b>${S.slimes.length}</b> slimes</span><span>${E.eraIcon(S.era||0)} <b>${E.eraName(S.era||0)}</b></span>${S.event&&EVENTS[S.event.k]?`<span style="color:#ffd18a">${EVENTS[S.event.k].i} ${EVENTS[S.event.k].n}</span>`:''}${S.culture&&S.culture.fest&&S.culture.fest.until>(S.steps||0)?`<span style="color:#ffc2e0">🎉 ${S.culture.fest.n}</span>`:''}<span class="opt"><b>${homes}</b> moradias</span><span class="opt"><b>${S.buildings.length-homes}</b> construções</span><span>${(()=>{const c=worldClock();return `${c.season.i} <b>${c.season.n}</b> · dia ${c.day} · ${c.night?'🌙':'☀️'} ${String(Math.floor(c.hour)).padStart(2,'0')}h`})()}</span><span class="opt"><b>${E.treeCount}</b> árvores</span><span><b>${(S.bugs||[]).length}</b> insetos</span>${S.pred&&PRED[S.pred.k]?`<span style="color:#ff8a8a">⚠ <b>${PRED[S.pred.k].n}</b> perto da vila</span>`:''}<span class="opt"><b>${S.planted.length}</b> plantadas</span><span class="opt">área <b>${area}</b> lotes</span>`;
+ $('#stats').innerHTML=`<span><b>${S.slimes.length}</b> slimes</span><span>${E.eraIcon(S.era||0)} <b>${E.eraName(S.era||0)}</b></span>${S.event&&EVENTS[S.event.k]?`<span style="color:#ffd18a">${EVENTS[S.event.k].i} ${EVENTS[S.event.k].n}</span>`:''}${S.culture&&S.culture.fest&&S.culture.fest.until>(S.steps||0)?`<span style="color:#ffc2e0">🎉 ${S.culture.fest.n}</span>`:''}<span>${(()=>{const c=worldClock();return `${c.season.i} <b>${c.season.n}</b> · dia ${c.day} · ${c.night?'🌙':'☀️'} ${String(Math.floor(c.hour)).padStart(2,'0')}h`})()}</span>${S.pred&&PRED[S.pred.k]?`<span style="color:#ff8a8a">⚠ <b>${PRED[S.pred.k].n}</b> perto da vila</span>`:''}`;
  $('#live').textContent=MINE?`Sua vila, salva neste aparelho · nasceu em ${new Date(S.created).toLocaleDateString('pt-BR')}`:`Vivo desde ${new Date(S.created).toLocaleDateString('pt-BR')} · atualizado ${ago(S.last)}`;
 }
 function renderChips(){$('#chips').innerHTML=S.slimes.map(s=>`<button class="chip" data-id="${s.id}" aria-pressed="${s.id===selId}"><i style="background:hsl(${s.hue} 75% 58%)"></i>${esc(s.name)} <small>nv ${level(s)}</small></button>`).join('')}
@@ -613,7 +657,8 @@ function renderSlime(){
 }
 function renderBuild(){
  const counts={};for(const b of S.buildings)counts[b.type]=(counts[b.type]||0)+1;
- $('#p-build').innerHTML=`<h3>Recursos da vila</h3><div class="res">${Object.keys(RES).map(r=>`<div><b>${fmt(S.res[r]||0)}</b>${RES[r]}<small style="display:block;font-size:11.5px">limite ${fmt(E.capOf?E.capOf(r):0)}</small></div>`).join('')}</div>
+ const area=(S.bounds.x1-S.bounds.x0-1)*(S.bounds.y1-S.bounds.y0-1),homes=S.buildings.filter(b=>B[b.type].home).length;
+ $('#p-build').innerHTML=`<h3>Números da vila</h3><div class="res">${[[homes,'moradias'],[S.buildings.length-homes,'construções'],[E.treeCount,'árvores'],[S.planted.length,'plantadas'],[(S.bugs||[]).length,'insetos'],[area,'lotes de área']].map(([v,n])=>`<div><b>${fmt(v)}</b>${n}</div>`).join('')}</div><h3>Recursos da vila</h3><div class="res">${Object.keys(RES).map(r=>`<div><b>${fmt(S.res[r]||0)}</b>${RES[r]}<small style="display:block;font-size:11.5px">limite ${fmt(E.capOf?E.capOf(r):0)}</small></div>`).join('')}</div>
  <p class="note">Os slimes trabalham, constroem e plantam árvores sozinhos. Cada recurso tem um limite de armazenamento que cresce com a vila e com celeiros; o que sobra vira melhorias. Construções nunca ocupam árvores, riachos ou a margem deles, e o mundo cresce quando falta espaço.</p>
  <h3>Ideias ensinadas pelos visitantes</h3>${(S.ideas||[]).length?`<div class="blist">${S.ideas.map(i=>`<div class="bitem"><strong>${esc(i.nome)}${i.done?' · pronta':''}</strong><p>${i.done?'Os slimes já sabem fazer.':`Aprendendo: ${Math.min(99,Math.round((i.prog||0)/12*100))}%`}</p></div>`).join('')}</div>`:'<p class="note">Ensine os slimes a construir algo novo, por exemplo: “construam um jardim de flores”.</p>'}<h3>Construções</h3><div class="blist">${Object.entries(B).filter(([k])=>k!=='custom'&&k!=='design').map(([k,b])=>`<div class="bitem"><strong>${b.n}${counts[k]?' · '+counts[k]:''}${(()=>{const m=Math.max(0,...S.buildings.filter(x=>x.type===k).map(x=>x.nv||1));return m>1?' · nível '+m:''})()}</strong><p>${b.d}</p></div>`).join('')}</div>`;
 }
@@ -629,14 +674,14 @@ function renderSaber(){
  <div><h3>Descobertas</h3>${ERAS.map((n,i)=>`<p class="note" style="margin:4px 0 2px"><b>${n}</b></p><div class="chips" style="flex-wrap:wrap">${eraIds(i).map(k=>`<span class="chip" style="cursor:default;${S.disc[k]?'background:var(--slime2);border-color:var(--slime)':av.includes(k)?'':'opacity:.45'}" title="${esc(DISC[k][5])}">${S.disc[k]?'✓ ':''}${esc(DISC[k][0])}</span>`).join('')}</div>`).join('')}</div>
  <div><h3>Invenções dos slimes · ${S.invN||0}</h3>${(S.inv||[]).length?`<ul class="facts">${S.inv.slice(0,15).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<p class="note">Depois da última descoberta, os slimes começam a inventar coisas novas sem parar.</p>'}</div>
  ${(()=>{const P=E.PURP,ds=S.designs||[],h=(S.evo&&S.evo.hist)||[];const f=h[0],l=h[h.length-1];const L={cur:'curiosidade',dil:'dedicação',cri:'criatividade',soc:'amizade'};
-  return `<div><h3>Laboratório de invenções</h3><p class="note">Os slimes mais criativos montam protótipos juntando peças. Quando um modelo funciona melhor que o anterior, ele vira a nova versão e ajuda a vila. Peças novas aparecem a cada descoberta. ${S.evo?`${S.evo.wins} modelos aprovados em ${S.evo.tries} tentativas.`:''}</p>${ds.length?`<div class="blist">${Object.keys(P).map(p=>{const d=ds.filter(x=>x.p===p).sort((a,b)=>b.fit-a.fit)[0];if(!d)return '';return `<div class="bitem" style="display:flex;gap:12px;align-items:center"><img src="${designThumb(d)}" width="72" height="72" alt="" style="flex:none;border-radius:10px;background:var(--slime2)"><div><strong>${esc(d.nome)}</strong><p>${esc(P[p].n[0].toUpperCase()+P[p].n.slice(1))} · versão ${d.v} · criado por ${esc(d.by)} · peças: ${Object.entries(d.parts).map(([k,c])=>c+' '+E.PARTS[k].n).join(', ')} · ajuda a vila em +${Math.round(E.dBonus(p)*100)}%</p></div></div>`}).join('')}</div>`:'<p class="note">Assim que a vila conhecer as ferramentas, os slimes começam a desenhar invenções.</p>'}</div>
+  return `<div><h3>Laboratório de invenções</h3><p class="note">Os slimes mais criativos montam protótipos juntando peças. Quando um modelo funciona melhor que o anterior, ele vira a nova versão e ajuda a vila. Peças novas aparecem a cada descoberta. ${S.evo?`${S.evo.wins} modelos aprovados em ${S.evo.tries} tentativas.`:''}</p>${ds.length?`<div class="blist">${Object.keys(P).map(p=>{const d=ds.filter(x=>x.p===p).sort((a,b)=>b.fit-a.fit)[0];if(!d)return '';return `<div class="bitem" style="display:flex;gap:12px;align-items:center"><img src="${designThumb(d)}" width="72" height="72" alt="" style="flex:none;border-radius:10px;background:var(--slime2)"><div><strong>${esc(d.nome)}</strong>${d.desc?`<p style="margin:2px 0">${esc(d.desc)}</p>`:''}<p>${esc(P[p].n[0].toUpperCase()+P[p].n.slice(1))} · versão ${d.v} · criado por ${esc(d.by)} · peças: ${Object.entries(d.parts).map(([k,c])=>c+' '+E.PARTS[k].n).join(', ')} · ajuda a vila em +${Math.round(E.dBonus(p)*100)}%</p></div></div>`}).join('')}</div>`:'<p class="note">Assim que a vila conhecer as ferramentas, os slimes começam a desenhar invenções.</p>'}</div>
   <div><h3>Evolução dos genes</h3>${l?`<p class="note">Média da vila hoje: ${Object.keys(L).map(k=>`${L[k]} ${Math.round(l[k]*100)}${f&&f!==l?` (${l[k]>=f[k]?'+':''}${Math.round((l[k]-f[k])*100)} desde o dia ${f.d})`:''}`).join(' · ')}.</p>`:'<p class="note">Os slimes estão começando a guardar seus genes. Amanhã já dá para ver a primeira medida.</p>'}</div>`})()}
  <div><h3>Biblioteca</h3><p class="note">Saber guardado por slimes que viraram gotinhas de memória: ${fmt(Object.values(S.lib||{}).reduce((a,b)=>a+b,0))} pontos. Os filhotes aprendem com esses livros.</p></div>
  <div><h3>Outras vilas</h3>${(S.villages||[]).length?`<div class="blist">${S.villages.map(v=>`<div class="bitem"><strong>${esc(v.name)}</strong><p>Vila de ${esc(v.cult)} · ${v.pop} slimes · fundada no dia ${v.d}</p></div>`).join('')}</div>`:'<p class="note">Quando a vila ficar cheia, um grupo parte para fundar uma vila nova.</p>'}</div>`;
 }
 function renderHist(){
  const yr=d=>`Ano ${E.yearOf(d)}, dia ${d}`;
- $('#hist').innerHTML=`<h3>Linha do tempo</h3><ul class="log">${(S.history||[]).slice(0,40).map(h=>`<li>${esc(h.t)}<time>${yr(h.d)}</time></li>`).join('')}</ul>
+ $('#hist').innerHTML=`${(S.chron||[]).length?`<h3>Crônicas do sábio</h3><ul class="facts">${S.chron.slice(0,7).map(c=>`<li><b>Dia ${c.d}:</b> ${esc(c.t)}</li>`).join('')}</ul>`:''}<h3>Linha do tempo</h3><ul class="log">${(S.history||[]).slice(0,40).map(h=>`<li>${esc(h.t)}<time>${yr(h.d)}</time></li>`).join('')}</ul>
  ${(S.culture&&(S.culture.songs.length||S.culture.legends.length))?`<h3>Canções e lendas</h3><ul class="facts">${S.culture.songs.slice(0,8).map(x=>`<li>🎵 ${esc(x.n)}, cantada por ${esc(x.by)}</li>`).join('')}${S.culture.legends.slice(0,8).map(x=>`<li>📜 ${esc(x.t)}</li>`).join('')}</ul>`:''}
  ${(S.memorial||[]).length?`<h3>Memorial das gotinhas</h3><ul class="facts">${S.memorial.slice(0,20).map(m=>`<li>💧 ${esc(m.name)}, ${esc(m.prof.toLowerCase())}, nível ${m.lv}, viveu ${m.days} dias</li>`).join('')}</ul>`:''}`;
 }

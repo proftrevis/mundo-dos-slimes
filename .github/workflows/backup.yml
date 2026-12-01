@@ -1,0 +1,29 @@
+name: Cópia de segurança diária
+
+on:
+  schedule:
+    - cron: '0 8 * * *'   # 5h em Brasília
+  workflow_dispatch:
+
+concurrency:
+  group: mundo
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: dados
+          path: dados
+      - name: Guardar cópia do mundo
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ github.event_name == 'workflow_dispatch' && '1' || '0' }}
+        run: bash sim/backup.sh dados/world.json

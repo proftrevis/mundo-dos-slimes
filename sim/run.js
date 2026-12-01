@@ -8,8 +8,49 @@ const E=M.Engine(S);
 const now=Date.now(),mode=process.env.MODE||'tick';
 const UA='MundoDosSlimes/1.0 (jogo educativo; GitHub Actions)';
 
+// ---- sábio do mundo: IA gratuita do GitHub Models (usa o token da própria automação; sem chave e sem custo) ----
+// Nunca recebe o que os visitantes escrevem: só dados públicos do mundo e textos da Wikipédia.
+const AI_MODEL=process.env.AI_MODEL||'openai/gpt-4o-mini';let aiOff=!process.env.GITHUB_TOKEN||process.env.AI_OFF==='1',aiCalls=0;
+async function ai(sys,user,max){
+ if(aiOff||aiCalls>=4)return null;aiCalls++;
+ try{const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),25000);
+  const r=await fetch('https://models.github.ai/inference/chat/completions',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json',Authorization:'Bearer '+process.env.GITHUB_TOKEN},body:JSON.stringify({model:AI_MODEL,max_tokens:max||250,temperature:.8,messages:[{role:'system',content:sys},{role:'user',content:user}]})});
+  clearTimeout(t);if(!r.ok){console.log('Sábio indisponível:',r.status,(await r.text()).slice(0,160));if(r.status===401||r.status===403||r.status===429)aiOff=true;return null}
+  const j=await r.json();return String(j.choices&&j.choices[0]&&j.choices[0].message&&j.choices[0].message.content||'').trim()||null;
+ }catch(e){console.log('Sábio indisponível:',e.message);return null}
+}
+const SYS='Você é o sábio de um jogo infantil sobre slimes azuis fofos que vivem numa floresta e constroem uma vila. Escreva em português do Brasil, com frases curtas, alegres e próprias para crianças. Nunca fale de violência, política, marcas reais ou pessoas reais.';
+const okTxt=(t,n)=>t&&M.safeText(t)&&t.length<=n&&!/[<>{}]|https?:/.test(t);
+async function aiPick(tema,out){
+ const lst=out.cands.map((x,i)=>`${i+1}. ${x}`).join('\n');
+ const r=await ai(SYS,`Os slimes pesquisaram sobre "${tema}" e acharam estas frases da Wikipédia sobre "${out.title}":\n${lst}\n\nResponda só com os números (até 3, separados por vírgula) das frases que têm a ver com "${tema}" e que uma criança acharia interessantes. Se nenhuma servir, responda 0.`,20);
+ if(r===null)return out;
+ const ids=[...new Set((r.match(/\d+/g)||[]).map(Number))].filter(i=>i>=1&&i<=out.cands.length).slice(0,3);
+ if(!ids.length){console.log(`Sábio descartou a pesquisa sobre ${out.title}.`);return null}
+ out.learn=ids.map(i=>({dominio:out.dom,fato:out.cands[i-1],fonte:out.url}));return out;
+}
+async function aiDesigns(){
+ const P=E.PURP,todo=Object.keys(P).map(p=>S.designs.filter(x=>x.p===p).sort((a,b)=>b.fit-a.fit)[0]).filter(x=>x&&!x.ai).slice(0,1);
+ for(const d of todo){
+  const pecas=Object.entries(d.parts).map(([k,c])=>c+' '+E.PARTS[k].n).join(', ');
+  const r=await ai(SYS,`Um slime chamado ${d.by} inventou sozinho uma máquina de ${P[d.p].n} com estas peças: ${pecas}. Invente um nome fofo e curto para ela (no máximo 3 palavras) e uma frase de até 120 caracteres explicando o que ela faz na vila. Responda exatamente assim:\nNOME: ...\nFRASE: ...`,80);
+  d.ai=1;if(!r)continue;
+  const nm=(r.match(/NOME:\s*(.+)/i)||[])[1],fr=(r.match(/FRASE:\s*(.+)/i)||[])[1];
+  if(okTxt(nm&&nm.trim(),32)){d.base=nm.trim().replace(/[".]/g,'');d.nome=d.base+(d.v>1?' '+d.v:'');for(const b of S.buildings)if(b.type==='design'&&b.did===d.id)b.nome=d.nome}
+  if(okTxt(fr&&fr.trim(),140))d.desc=fr.trim();
+  if(d.desc)E.log(`📐 O sábio batizou a invenção de ${d.by}: ${d.nome}. ${d.desc}`);
+ }
+}
+async function aiChronicle(){
+ const dia=E.clock().day-1;if(dia<1||(S.chron||[]).some(c=>c.d===dia))return;
+ const fatos=(S.history||[]).filter(h=>h.d===dia).map(h=>h.t).concat((S.log||[]).filter(l=>/💡|🎉|Descoberta!|entrou na|inventou|nasceu|venceu|Problema/.test(l.t)).slice(0,8).map(l=>l.t)).slice(0,10);
+ if(!fatos.length)return;
+ const r=await ai(SYS,`Escreva a crônica do dia ${dia} da vila dos slimes em 2 ou 3 frases (no máximo 280 caracteres), como um narrador de livro infantil, usando estes acontecimentos:\n- ${fatos.join('\n- ')}`,160);
+ if(!okTxt(r,320))return;S.chron=S.chron||[];S.chron.unshift({d:dia,t:r});if(S.chron.length>30)S.chron.length=30;console.log('Crônica:',r);
+}
 async function research(s,tema,wikiQ,d,why,priv){
  let out=null;try{out=await M.wikiSearch(wikiQ||tema,s,d,{headers:{'User-Agent':UA}})}catch(e){console.log('Wikipédia indisponível:',e.message)}
+ if(out&&out.cands&&!priv)out=await aiPick(tema,out);
  if(!out)out=E.localResearch(s,tema);
  return E.learnResearch(s,tema,out,why,priv);
 }
@@ -42,6 +83,7 @@ function catchUp(){const steps=Math.max(1,Math.min(1500,Math.round((now-(S.last|
   const qd=(S.queue||[]).splice(0,2);
   for(const it of qd){const s=S.slimes.find(x=>x.id===it.slime)||S.slimes[0];await research(s,it.tema,it.tema,null,'porque alguém perguntou no chat',1)}
   if(!qd.length){const p=E.researchPlan();await research(p.s,p.tema,p.wiki,p.d,p.why)}
+  await aiDesigns();await aiChronicle();
   console.log(`Passos: ${steps}. Slimes: ${S.slimes.length}.`);
  }else if(mode==='message'){
   const ev=JSON.parse(fs.readFileSync(process.env.GITHUB_EVENT_PATH,'utf8'));

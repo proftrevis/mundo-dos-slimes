@@ -14,6 +14,7 @@ concurrency:
 permissions:
   contents: write
   issues: write
+  models: read
 
 jobs:
   mundo:
@@ -33,6 +34,7 @@ jobs:
       - name: Rodar o mundo
         env:
           MODE: ${{ github.event_name == 'issues' && 'message' || 'tick' }}
+          GITHUB_TOKEN: ${{ github.token }}
           PAGES_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
         run: node sim/run.js dados/world.json
       - name: Salvar o mundo
@@ -44,6 +46,12 @@ jobs:
           # Mantém só uma versão do mundo no ramo de dados, para o repositório não crescer sem parar.
           git commit --amend -m "Estado atual do mundo" || exit 0
           git push --force origin HEAD:dados
+      - name: Cópia de segurança (se a das 5h atrasou)
+        if: github.event_name != 'issues'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash sim/backup.sh dados/world.json
       - name: Responder ao visitante
         if: github.event_name == 'issues'
         env:

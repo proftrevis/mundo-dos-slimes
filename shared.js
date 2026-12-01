@@ -225,7 +225,7 @@ async function wikiSearch(q,s,d,opt){
   if(!sents.length)continue;
   if(!d){const h=M.detect(txt);d=Object.keys(h).sort((a,b)=>h[b]-h[a])[0]||M.profOf(s)||'ciencia'}
   const url='https://pt.wikipedia.org/wiki/'+encodeURIComponent(pg.title.replace(/ /g,'_'));
-  return{title:pg.title,reply:`Fui até a grande biblioteca da internet e li sobre “${pg.title}”!`,learn:sents.slice(0,3).map(f=>({dominio:d,fato:f,fonte:url})),web:true};
+  return{title:pg.title,reply:`Fui até a grande biblioteca da internet e li sobre “${pg.title}”!`,learn:sents.slice(0,3).map(f=>({dominio:d,fato:f,fonte:url})),cands:sents.slice(0,8),dom:d,url,web:true};
  }
  return null;
 }
@@ -770,7 +770,7 @@ function Engine(S){
   const cand=par?mutateD(par,oth):seedD(p);cand.fit=dFit(cand);S.evo.tries++;
   const top=pool[0];
   if(cand.fit>0&&(!top||cand.fit>top.fit+.05)){
-   const ver=(top?top.v:0)+1;const d={id:S.nextId++,p,b:cand.b,parts:cand.parts,fit:cand.fit,v:ver,by:s.name,gen:s.gen,d:day()};d.nome=dName(d)+(ver>1?' '+ver:'');
+   const ver=(top?top.v:0)+1;const d={id:S.nextId++,p,b:cand.b,parts:cand.parts,fit:cand.fit,v:ver,by:s.name,gen:s.gen,d:day()};if(top&&top.base){d.base=top.base;d.desc=top.desc;d.ai=1}d.nome=(d.base||dName(d))+(ver>1?' '+ver:'');
    S.designs.push(d);
    const ps=S.designs.filter(x=>x.p===p).sort((a,b)=>b.fit-a.fit);for(const x of ps.slice(4))S.designs.splice(S.designs.indexOf(x),1);
    gain(s,pick(['ciencia','arte','construcao']),1.5);S.evo.wins++;
