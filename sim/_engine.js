@@ -67,7 +67,7 @@ async function wikiSearch(q,s,d,opt){
 
 function Engine(S){
  S.disc=S.disc||{};S.inv=S.inv||[];S.lib=S.lib||{};S.memorial=S.memorial||[];S.villages=S.villages||[];S.history=S.history||[];S.culture=S.culture||{songs:[],legends:[],fest:null};if(S.pol===undefined)S.pol=0;if(S.era===undefined)S.era=0;
- for(const x of S.slimes)if(x.fala===undefined)x.fala=Math.min(40,8+level(x)*1.2);S.designs=S.designs||[];S.evo=S.evo||{hist:[],tries:0,wins:0};S.ideas=S.ideas||[];S.paths=S.paths||[];S.friends=S.friends||{};S.taught=S.taught||{};
+ S.lang=S.lang||{games:0,wins:0,invented:0,dict:{},agreed:{},hist:[],first:null,grammar:0,fav:null};for(const x of S.slimes)if(x.fala===undefined)x.fala=Math.min(40,8+level(x)*1.2);S.designs=S.designs||[];S.evo=S.evo||{hist:[],tries:0,wins:0};S.ideas=S.ideas||[];S.paths=S.paths||[];S.friends=S.friends||{};S.taught=S.taught||{};
  S.queue=S.queue||[];for(const x of S.slimes){const cap=Math.round(total(x)+40+S.slimes.length*3);if(!x.nextSplit||x.nextSplit>cap)x.nextSplit=cap}
  S.queue=S.queue||[];if(S.seasonIdx===undefined)S.seasonIdx=clock(S.steps).si;
  for(const x of S.slimes){x.facts=x.facts.filter(f=>safeText(f.f));x.chat=x.chat.filter(m=>m.r==='u'||safeText(m.t))}
@@ -136,7 +136,7 @@ function Engine(S){
   c.nextSplit=Math.round(total(c)+25);
   const cov=DK.map(d=>[d,S.slimes.filter(x=>profOf(x)===d).length]).sort((a,b)=>a[1]-b[1]||Math.random()-.5);c.w[cov[0][0]]=6;c.focus={d:cov[0][0],n:80};
   pushChat(c,{r:'s',t:`Oi! Eu nasci do ${s.name}! Lembro de umas coisinhas que ele sabia, mas quero aprender as minhas próprias. Acho que vou gostar de ${DOMS[cov[0][0]].n.toLowerCase()}!`});
-  {const m=mateFor(s),h=inherit(s,m);c.g=h.g;c.brain=inheritBrain(s,m);c.fala=Math.round(Math.min(20,(s.fala||0)*.15*h.g.soc)*10)/10;c.par=[s.name,m?m.name:s.name];if(h.big)log(`${c.name} nasceu com uma mutação rara: ${GK.map(k=>[k,h.g[k]-genes(s)[k]]).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).map(([k,v])=>(v>0?'mais ':'menos ')+{cur:'curioso',dil:'dedicado',cri:'criativo',soc:'amigável'}[k])[0]} que os pais!`)}
+  {const m=mateFor(s),h=inherit(s,m);c.g=h.g;c.brain=inheritBrain(s,m);inheritLex(s,c);c.fala=Math.round(Math.min(20,(s.fala||0)*.15*h.g.soc)*10)/10;c.par=[s.name,m?m.name:s.name];if(h.big)log(`${c.name} nasceu com uma mutação rara: ${GK.map(k=>[k,h.g[k]-genes(s)[k]]).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).map(([k,v])=>(v>0?'mais ':'menos ')+{cur:'curioso',dil:'dedicado',cri:'criativo',soc:'amigável'}[k])[0]} que os pais!`)}
   c.bornStep=S.steps||0;c.life=Math.round(DAYSTEPS*(96+Math.random()*48));libBoost(c);
   S.slimes.push(c);
   log(`${s.name} atingiu ${Math.floor(total(s))} de conhecimento e se dividiu! Nasceu ${name}.`);
@@ -532,6 +532,45 @@ function Engine(S){
   let comp='';if(S.villages.length){const v=pick(S.villages),c=CULT.find(x=>x[0]===v.cult);const win=Math.random()<.5;comp=` Na competição de ${DOMS[c[1]].n.toLowerCase()} contra ${v.name}, ${win?'nossa vila ganhou':v.name+' ganhou'}!`;if(Math.random()<.5)hist(`Competição de ${DOMS[c[1]].n.toLowerCase()}: ${win?'vitória nossa':'vitória de '+v.name}.`)}
   log(`🎉 ${nome}! Todos dançaram na praça e ${s.name} cantou “${song}”.${comp}`);
  }
+ // ---- língua dos slimes: um jogo de nomes em que eles inventam palavras e combinam o significado entre si ----
+ const CONC={fruta:'🍎',comida:'🍲',agua:'💧',casa:'🏠',madeira:'🪵',pedra:'🪨',perigo:'⚠️',remedio:'🌿',musica:'🎵',ideia:'💡',oi:'👋',amigo:'💙',bom:'👍',noite:'🌙',festa:'🎉',ajuda:'🤝',inseto:'🐞',sol:'☀️'};
+ const CK=Object.keys(CONC);
+ const CNOME={agua:'água',musica:'música',remedio:'remédio'},cn=c=>CNOME[c]||c;
+ const TCONC={natureza:['fruta','inseto'],culinaria:['comida'],agua:['agua'],construcao:['casa'],carpintaria:['madeira'],pedra:['pedra'],saude:['remedio'],defesa:['perigo'],arte:['musica'],ciencia:['ideia']};
+ const SYLC='bplmzrgtnksv',SYLV='aeiou';
+ function invent(){const L=S.lang,n=2+(Math.random()<.35?1:0);let w='';for(let i=0;i<n;i++){const c=Math.random()<.6&&L.fav?pick(L.fav):SYLC[Math.floor(Math.random()*SYLC.length)];w+=c+SYLV[Math.floor(Math.random()*5)]}if(Math.random()<.25)w+=pick(['p','k','m','n','s']);L.invented++;return w}
+ function shift(w){const i=Math.floor(Math.random()*w.length),ch=w[i];if(SYLV.includes(ch))return w.slice(0,i)+pick(SYLV.replace(ch,'').split(''))+w.slice(i+1);if(SYLC.includes(ch))return w.slice(0,i)+pick(SYLC.replace(ch,'').split(''))+w.slice(i+1);return w}
+ const topWord=(s,c)=>{const l=s.lex&&s.lex[c];if(!l||!l.length)return null;let b=l[0];for(const x of l)if(x[1]>b[1])b=x;return b[0]};
+ function hear(s,c,w,ok){s.lex=s.lex||{};const l=s.lex[c]||(s.lex[c]=[]);const e=l.find(x=>x[0]===w);
+  if(ok){for(const x of l)x[1]=x===e?Math.min(1,Math.round((x[1]+.2)*100)/100):Math.round((x[1]-.2)*100)/100;s.lex[c]=l.filter(x=>x[1]>0)}
+  else if(!e){l.push([w,.4]);l.sort((a,b)=>b[1]-a[1]);if(l.length>3)l.length=3}}
+ function conceptFor(s){const r=Math.random();if(S.pred&&r<.5)return 'perigo';if(S.culture&&S.culture.fest&&S.culture.fest.until>(S.steps||0)&&r<.4)return 'festa';
+  const ck=clock(S.steps);if(r<.12)return ck.night?'noite':'sol';if(r<.22)return pick(['oi','amigo','bom','ajuda']);const t=s.task&&TCONC[s.task];return t?pick(t):pick(CK)}
+ function nameGame(last){
+  const n=S.slimes.length;if(n<2)return;
+  const a=pick(S.slimes),b=pick(S.slimes);if(a===b)return;const c=conceptFor(a);
+  let w=topWord(a,c);const L=S.lang;
+  if(!w){w=invent();a.lex=a.lex||{};a.lex[c]=[[w,.5]];if(!L.first){L.first={w,c,by:a.name,d:day()};hist(`${a.name} inventou a primeira palavra da língua slime: “${w}”, que quer dizer ${cn(c)}.`);log(`🗣️ ${a.name} inventou a primeira palavra slime: “${w}” (${cn(c)})!`)}}
+  const ok=topWord(b,c)===w||(b.lex&&b.lex[c]&&b.lex[c].some(x=>x[0]===w)&&Math.random()<.6);
+  hear(a,c,w,ok);hear(b,c,w,ok);L.games++;if(ok)L.wins++;
+  // frases de duas palavras quando a vila já combina bem algumas palavras
+  if(last){const cap=x=>x.charAt(0).toUpperCase()+x.slice(1);const mods=['bom','ajuda','amigo'].concat(clock(S.steps).night?['noite']:[]).filter(k=>k!==c&&L.dict&&L.dict[k]&&L.dict[k].share>.4);const w2=mods.length&&L.grammar?pick(mods):null;
+   a.say=w2?(L.order?`“${cap(w)} ${L.dict[w2].w}!” (${cn(c)} ${cn(w2)})`:`“${cap(L.dict[w2].w)} ${w}!” (${cn(w2)} ${cn(c)})`):`“${cap(w)}!” (${cn(c)})`}
+ }
+ function langDay(){
+  const L=S.lang,dict={};let agreed=0;
+  for(const c of CK){const cnt={};let tot=0;for(const s of S.slimes){const w=topWord(s,c);if(w){cnt[w]=(cnt[w]||0)+1;tot++}}const best=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0];
+   if(best){const share=Math.round(best[1]/S.slimes.length*100)/100;dict[c]={w:best[0],share,rivals:Object.keys(cnt).length-1};if(share>=.6){agreed++;if(!L.agreed[c]){L.agreed[c]=day();log(`🗣️ A vila combinou: “${best[0]}” quer dizer ${cn(c)}!`);if(Object.keys(L.agreed).length%4===1)hist(`A vila combinou que “${best[0]}” quer dizer ${cn(c)} na língua slime.`)}}}}
+  L.dict=dict;
+  if(!L.grammar&&agreed>=4){L.grammar=day();L.order=Math.random()<.5;hist('Os slimes começaram a juntar duas palavras para formar frases!');log('🗣️ Os slimes começaram a falar frases de duas palavras!')}
+  // letras preferidas da vila: palavras novas soam parecidas com as que já existem
+  const letters=Object.values(dict).map(x=>x.w).join('').split('').filter(ch=>SYLC.includes(ch));if(letters.length)L.fav=letters.slice(0,40);
+  L.hist.push({d:day(),words:Object.keys(dict).length,agreed});if(L.hist.length>90)L.hist.shift();
+  // dialetos das outras vilas: herdam a língua quando nascem e os sons vão mudando
+  for(const v of S.villages){if(!v.dial){v.dial={};for(const c of CK)if(dict[c])v.dial[c]=dict[c].w}else if(Math.random()<.5){const ks=Object.keys(v.dial);if(ks.length){const k=pick(ks);v.dial[k]=shift(v.dial[k])}}}
+ }
+ function inheritLex(p,c){const o={};for(const k of Object.keys(p.lex||{})){const w=topWord(p,k);if(w)o[k]=[[Math.random()<.05?shift(w):w,.5]]}c.lex=o}
+ function slimeWord(c){const d=S.lang&&S.lang.dict&&S.lang.dict[c];return d&&d.share>=.3?d.w:null}
  // ---- cérebro: uma rede neural pequena por slime que escolhe o trabalho; evolui pelos genes ----
  // entradas por área: necessidade da vila, habilidade própria, lotação da profissão, perigo, noite, inverno, fome, viés
  const BI=['need','skill','crowd','pred','night','winter','hungry','bias'];
@@ -644,7 +683,7 @@ function Engine(S){
   const tries=genes(s).cri>1.15?2:1;for(let i=0;i<tries;i++)tryDesign(s);
  }
  function civStep(){
-  research();evoStep();
+  research();evoStep();for(let i=0;i<3;i++)nameGame(false);if(S.steps%DAYSTEPS===150)langDay();
   if(S.steps%10===0){generations();colonies();pollution()}
   events();
   if(has('fabrica'))add('ferramentas',.1*cnt('fabrica'));
@@ -669,7 +708,7 @@ function Engine(S){
   if(hungry&&ck.si===3&&Math.random()<.05){const x=pick(S.slimes);if(addFact(x,'culinaria','Lição: Guardar comida no outono ajuda a passar o inverno.'))log(`${x.name} sentiu fome no inverno e aprendeu: guardar comida no outono ajuda a passar o inverno.`)}
   if(has('viveiro')&&S.res.mudas>=1&&Math.random()<.3&&plantTree()){S.res.mudas-=1;log('Uma muda nova foi plantada na floresta.')}
   S.steps=(S.steps||0)+1;
-  civStep();
+  civStep();if(last)for(let i=0;i<4;i++)nameGame(true);
   if(S.steps%3===0){autoBuild();checkExpand()}
   if(S.steps%15===0)upgrade();
   if(S.steps%5===0&&S.ideas.length)workIdeas();
@@ -750,6 +789,7 @@ function Engine(S){
    if(g.cur>1.04&&!/\?\s*$/.test(reply)&&Math.random()<.35)extras.push(pick(['E você, o que anda aprendendo?','Posso te fazer uma pergunta? Qual é a coisa mais legal que você já viu na natureza?','Tem algum lugar perto de você com árvores e riachos?']));
   }
   if(t>=3&&Math.random()<.3){const f0=s.facts.filter(x=>x.src&&safeText(x.f)),f1=f0.filter(x=>x.d===ctx.d),f=(f1.length?f1:f0).slice(-5);if(f.length){const x=pick(f).f;extras.push(`Aliás, outro dia eu li que ${x.charAt(0).toLowerCase()+x.slice(1)}`)}}
+  if(t>=1&&Math.random()<.3){const c=ctx.d&&TCONC[ctx.d]?TCONC[ctx.d][0]:/^(oi|ola|bom dia|boa)/i.test(ctx.text||'')?'oi':'amigo',w=slimeWord(c);if(w)extras.unshift(`Na nossa língua slime, ${cn(c)} é “${w}”!`)}
   return pre+reply+(extras.length?' '+extras.slice(0,2).join(' '):'');
  }
  function talk(s,author,text){
@@ -772,7 +812,7 @@ function Engine(S){
    gain(s,ds[0],Math.min(5,1+ds.reduce((a,d)=>a+hits[d],0)+(f.length>60?1:0))*mult);
    s.focus={d:ds[0],n:12};s.w[ds[0]]=(s.w[ds[0]]||1)+1.5;
   }
-  reply=voice(s,reply,author,fr,{rude,unsafe:!safeText(text),d:ds[0]});s.fala=Math.round(((s.fala||0)+genes(s).soc*(.8+.2*Math.random()))*10)/10;if(ds.length&&!rude&&safeText(text))fr.t={d:ds[0],ok:s.ok||0,sid:s.id};
+  reply=voice(s,reply,author,fr,{rude,unsafe:!safeText(text),d:ds[0],text});s.fala=Math.round(((s.fala||0)+genes(s).soc*(.8+.2*Math.random()))*10)/10;if(ds.length&&!rude&&safeText(text))fr.t={d:ds[0],ok:s.ok||0,sid:s.id};
   if(scrubbed)reply+=' (Tirei da conversa os contatos e dados pessoais que você escreveu, para te proteger.)';
   const g=total(s)-g0;
   const dn=ds.length?DOMS[ds[0]].n.toLowerCase():'';
@@ -813,5 +853,5 @@ function Engine(S){
   if(!S.history.length){hist(`${S.slimes[0]?S.slimes[0].name:'Azulim'} acordou na clareira da floresta e a história da vila começou.`);for(const id of Object.keys(S.disc))hist(`A vila já sabia: ${DISC[id][0]}.`);hist(`A vila está na ${eraName(S.era)}.`)}
  }
  if(!S.ideasScanned){S.ideasScanned=1;for(const x of S.slimes)for(const m of x.chat)if(m.r==='u'&&m.t&&safeText(m.t))teachIdea(x,m.a||'Visitante',m.t)}
- return{S,T,inB,isWet,home,has,needs,run,talk,capOf,known,available,dcost,invCost,eraName,eraIcon,calcEra,rpGain,ageDays,lifeOf,yearOf,clock:()=>clock(S.steps),learnResearch,localResearch,researchPlan,log,brain,falaTier,FALA_N,brainProbs,genes,fitness,dBonus,PARTS,PURP,get fruitTrees(){return fruitTrees},get treeCount(){return treeCount}};
+ return{S,T,inB,isWet,home,has,needs,run,talk,capOf,known,available,dcost,invCost,eraName,eraIcon,calcEra,rpGain,ageDays,lifeOf,yearOf,clock:()=>clock(S.steps),learnResearch,localResearch,researchPlan,log,slimeWord,CONC,cn,brain,falaTier,FALA_N,brainProbs,genes,fitness,dBonus,PARTS,PURP,get fruitTrees(){return fruitTrees},get treeCount(){return treeCount}};
 }
