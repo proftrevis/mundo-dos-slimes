@@ -206,7 +206,7 @@ function Engine(S){
  }
  function spotFor(s,want){
   const h=home(s),cx=h?h.x:0,cy=h?h.y+1:1;
-  if(B[want]){const b=S.buildings.find(x=>x.type===want);if(b)return{x:b.x+.1,y:b.y+.9}}
+  if(B[want]){const bs=S.buildings.filter(x=>x.type===want);if(bs.length){const b=Math.random()<.6?bs.slice().sort((p,q)=>Math.hypot(p.x-cx,p.y-cy)-Math.hypot(q.x-cx,q.y-cy))[0]:pick(bs);for(let i=0;i<8;i++){const x=b.x+Math.random()*3-1.5,y=b.y+.9+Math.random()*2-.8;if(inB(Math.round(x),Math.round(y))&&!isWet(T(Math.round(x),Math.round(y))))return{x,y}}return{x:b.x+.1,y:b.y+.9}}}
   if(want==='casa'||want==='cozinha'||want==='biblioteca'||want==='atelie')return{x:cx+(Math.random()*3-1.5),y:cy+(Math.random()*2-1)};
   for(let i=0;i<50;i++){const r=3+i*.15,x=Math.round(cx+(Math.random()*2-1)*r),y=Math.round(cy+(Math.random()*2-1)*r);const t=T(x,y);
    const ok=want==='fruta'?(t.t==='T'&&t.kind==='fruta'):want==='W'?t.t==='W':want==='C'?t.t==='C':t.t==='T';
