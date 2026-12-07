@@ -425,9 +425,10 @@ function drawPlane(tm){
 }
 // ---- estilos de casa que os arquitetos inventam ----
 const archOf=id=>(S.arch||[]).find(a=>a.id===id);
-const FLOORS={cabana:1,casa:1,sobrado:2,casarao:2,predio:3,edificio:5};
+const FLOORS={cabana:1,casa:1,sobrado:2,casarao:2,predio:3,edificio:5,torre_jardim:6,cupula:2,arcologia:7};
 function drawStyledHome(type,st,cx,by,w,seed){
- const fl=FLOORS[type]||1,ww=w*(type==='casarao'?1:.84),fh=w*(fl>2?.34:.42),h=fh*fl,tm=performance.now();
+ if(type==='torre_jardim')st=Object.assign({},st,{roofT:1,deco:[...new Set([...(st.deco||[]),'jardim','flores'])]});else if(type==='cupula')st=Object.assign({},st,{roofT:2,light:Math.min(92,st.light+6)});else if(type==='arcologia')st=Object.assign({},st,{roofT:3,deco:[...new Set([...(st.deco||[]),'jardim','luzes','antena'])]});
+ const fl=FLOORS[type]||1,ww=w*(type==='casarao'||type==='cupula'?1:type==='arcologia'?1.15:.84),fh=w*(fl>2?.34:.42),h=fh*fl,tm=performance.now();
  const jh=((seed*37)%5-2)*9,jl=((seed*13)%3-1)*5,WH=st.wall+jh,LL=Math.max(40,Math.min(92,st.light+jl)),wall=`hsl(${WH} 38% ${LL}%)`,wall2=`hsl(${WH} 34% ${LL-12}%)`,rf=`hsl(${st.roof-jh} 55% 44%)`,rf2=`hsl(${st.roof-jh} 55% 34%)`,D=new Set(st.deco||[]);
  ctx.fillStyle=wall;ctx.fillRect(cx-ww/2,by-h,ww,h);ctx.fillStyle=wall2;ctx.fillRect(cx-ww/2,by-h,ww*.08,h);
  for(let f=1;f<fl;f++){ctx.fillStyle='rgba(0,0,0,.12)';ctx.fillRect(cx-ww/2,by-f*fh,ww,Math.max(1,w*.025))}
@@ -532,7 +533,7 @@ function drawBurn(b){const z=cam.z*TS,cx=sx(b.x+.5),by=sy(b.y+.9),w=z*.9,tm=perf
 function villagePos(v,i){if(v.zone)return{x:(v.zone.x0+v.zone.x1)/2,y:(v.zone.y0+v.zone.y1)/2};const b=S.bounds,side=v.side||1,same=S.villages.filter((x,j)=>j<i&&(x.side||1)===side).length,ny=S.villages.filter(x=>(x.side||1)===side).length;const cy=(b.y0+b.y1)/2+(same-(ny-1)/2)*11;return{x:side>0?b.x1+5:b.x0-5,y:cy}}
 const CULTC={artistas:'#e0509a',inventores:'#7a5cf0',agricultores:'#4caf50',navegantes:'#2f8cf0',construtores:'#d08b3c',curandeiros:'#2fb39b',cozinheiros:'#e5683c'};
 const CULTH={artistas:330,inventores:255,agricultores:120,navegantes:210,construtores:30,curandeiros:170,cozinheiros:15};
-function vHomeType(era){return era<2?'cabana':era<4?'casa':era<6?'sobrado':era<8?'casarao':era<10?'predio':'edificio'}
+function vHomeType(era){return era<2?'cabana':era<4?'casa':era<6?'sobrado':era<8?'casarao':era<10?'predio':era<12?'edificio':era<14?'torre_jardim':era<16?'cupula':'arcologia'}
 function villageLayout(v){const zn=v.zone,cx=Math.round((zn.x0+zn.x1)/2),cy=Math.round((zn.y0+zn.y1)/2),spots=[];
  for(let r=1;r<12;r++)for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;const x=cx+dx*2,y=cy+dy*2+(dx===0?1:0);if(x<=zn.x0||x>=zn.x1||y<=zn.y0+1||y>=zn.y1-1)continue;if(x===cx||y===cy)continue;spots.push([x,y])}
  return{cx,cy,spots}}
@@ -560,7 +561,7 @@ function drawB(b){
  const box=(col,h)=>{ctx.fillStyle=col;ctx.fillRect(cx-w*.42,by-h,w*.84,h)};
  const door=(h)=>{ctx.fillStyle='#4a2f1c';ctx.fillRect(cx-w*.09,by-h,w*.18,h)};
  const win=(x,y)=>{ctx.fillStyle='#ffe69a';ctx.fillRect(cx+x*w-w*.07,by-y*w,w*.14,w*.12)};
- if(B[b.type]&&B[b.type].home&&b.type!=='ninho'&&b.st){const st=archOf(b.st);if(st){drawStyledHome(b.type,st,cx,by,w,b.id%97);return}}
+ if(B[b.type]&&B[b.type].home&&b.type!=='ninho'){const st=b.st&&archOf(b.st)||(FLOORS[b.type]>5||b.type==='cupula'?{wall:200,light:80,roof:140,roofT:0,win:0,deco:[]}:null);if(st){drawStyledHome(b.type,st,cx,by,w,b.id%97);return}}
  if(b.type==='obra'){drawObra(b,cx,by,w);return}
  switch(b.type){
   case'ninho':ctx.fillStyle='#8a6a3c';ctx.beginPath();ctx.ellipse(cx,by-w*.12,w*.42,w*.2,0,0,7);ctx.fill();ctx.fillStyle='#5f9e48';ctx.beginPath();ctx.ellipse(cx,by-w*.3,w*.36,w*.22,0,Math.PI,0);ctx.fill();ctx.fillStyle='#3b2a18';ctx.beginPath();ctx.ellipse(cx,by-w*.14,w*.12,w*.08,0,0,7);ctx.fill();break;
@@ -821,13 +822,13 @@ function renderSaber(){
  const era=S.era||0,av=E.available?E.available():[],cur=S.cur;
  const eraIds=i=>Object.keys(DISC).filter(k=>DISC[k][1]===i);
  const nextEra=era+1<ERAS.length?eraIds(era+1):[];const prog=nextEra.length?Math.round(nextEra.filter(k=>S.disc[k]).length/Math.ceil(nextEra.length*.6)*100):0;
- const cost=cur==='inv'?E.invCost():cur?E.dcost(cur):0;
+ const cost=cur==='inv'?E.invCost2():cur==='fut'?E.futCost():cur?E.dcost(cur):0;
  const ev=S.event&&EVENTS[S.event.k];
- $('#p-saber').innerHTML=`<div><h2>${E.eraIcon(era)} ${esc(E.eraName(era))}</h2><p class="note">${nextEra.length?`Próxima era: ${ERAS[era+1]} (${Math.min(100,prog)}% do caminho)`:(Object.keys(DISC).every(k=>S.disc[k])?'Todas as descobertas foram feitas! Agora cada 10 invenções abrem uma era nova, sem fim.':`Faltam ${Object.keys(DISC).filter(k=>!S.disc[k]).length} descobertas para começar as invenções sem fim.`)}</p>${nextEra.length?`<div class="prog"><span style="width:${Math.min(100,prog)}%"></span></div>`:''}</div>
+ $('#p-saber').innerHTML=`<div><h2>${E.eraIcon(era)} ${esc(E.eraName(era))}</h2><p class="note">${nextEra.length?`Próxima era: ${ERAS[era+1]} (${Math.min(100,prog)}% do caminho)`:(Object.keys(DISC).every(k=>S.disc[k])?'Todas as descobertas clássicas foram feitas! Agora a vila faz descobertas do futuro e invenções sem fim: cada 8 delas abrem uma era nova.':`Faltam ${Object.keys(DISC).filter(k=>!S.disc[k]).length} descobertas para começar as invenções sem fim.`)}</p>${nextEra.length?`<div class="prog"><span style="width:${Math.min(100,prog)}%"></span></div>`:''}</div>
  ${ev?`<div><h3>${ev.i} Problema: ${esc(ev.n)}${S.event.soft?' (fraco)':''}</h3><p class="note">${esc(ev.d)} ${S.event.soft?'A vila já sabe lidar com isso.':`Solução: descobrir ${esc(DISC[ev.sol][0])}.`}</p></div>`:''}
- <div><h3>Pesquisando agora</h3><p class="note">${cur==='inv'?'Uma invenção nova, nunca vista antes!':cur?`${esc(DISC[cur][0])}: ${esc(DISC[cur][5])}`:'Escolhendo o próximo estudo…'} · ${fmt(E.rpGain())} pontos de pesquisa por passo</p>${cur?`<div class="prog"><span style="width:${Math.min(100,(S.rp||0)/cost*100)}%"></span></div>`:''}</div>
+ <div><h3>Pesquisando agora</h3><p class="note">${cur==='inv'?'Uma invenção nova, nunca vista antes!':cur==='fut'?'Uma descoberta do futuro, que ninguém conhece ainda!':cur?`${esc(DISC[cur][0])}: ${esc(DISC[cur][5])}`:'Escolhendo o próximo estudo…'} · ${fmt(E.rpGain())} pontos de pesquisa por passo</p>${cur?`<div class="prog"><span style="width:${Math.min(100,(S.rp||0)/cost*100)}%"></span></div>`:''}</div>
  <div><h3>Descobertas</h3>${ERAS.map((n,i)=>`<p class="note" style="margin:4px 0 2px"><b>${n}</b></p><div class="chips" style="flex-wrap:wrap">${eraIds(i).map(k=>`<span class="chip" style="cursor:default;${S.disc[k]?'background:var(--slime2);border-color:var(--slime)':av.includes(k)?'':'opacity:.45'}" title="${esc(DISC[k][5])}">${S.disc[k]?'✓ ':''}${esc(DISC[k][0])}</span>`).join('')}</div>`).join('')}</div>
- <div><h3>Invenções dos slimes · ${S.invN||0}</h3>${(S.inv||[]).length?`<ul class="facts">${S.inv.slice(0,15).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<p class="note">Depois da última descoberta, os slimes começam a inventar coisas novas sem parar.</p>'}</div>
+ ${(S.fut||[]).length?`<div><h3>🔭 Descobertas do futuro · ${S.futN}</h3><p class="note">Cada uma deixa um tipo de trabalho um pouco melhor e algumas liberam casas novas (3: Torre-jardim, 8: Casa-cúpula, 15: Arcologia).</p><ul class="facts">${S.fut.slice(0,15).map(f=>`<li><b>${esc(f.n)}</b> · ${esc(DOMS[f.d].n)} · dia ${f.day}</li>`).join('')}</ul></div>`:''}<div><h3>Invenções dos slimes · ${S.invN||0}</h3>${(S.inv||[]).length?`<ul class="facts">${S.inv.slice(0,15).map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:'<p class="note">Depois da última descoberta, os slimes começam a inventar coisas novas sem parar.</p>'}</div>
  ${(()=>{const P=E.PURP,ds=S.designs||[],h=(S.evo&&S.evo.hist)||[];const f=h[0],l=h[h.length-1];const L={cur:'curiosidade',dil:'dedicação',cri:'criatividade',soc:'amizade'};
   return `<div><h3>Laboratório de invenções</h3><p class="note">Os slimes mais criativos montam protótipos juntando peças. Quando um modelo funciona melhor que o anterior, ele vira a nova versão e ajuda a vila. Peças novas aparecem a cada descoberta. ${S.evo?`${S.evo.wins} modelos aprovados em ${S.evo.tries} tentativas.`:''}</p>${ds.length?`<div class="blist">${Object.keys(P).map(p=>{const d=ds.filter(x=>x.p===p).sort((a,b)=>b.fit-a.fit)[0];if(!d)return '';return `<div class="bitem" style="display:flex;gap:12px;align-items:center"><img src="${designThumb(d)}" width="72" height="72" alt="" style="flex:none;border-radius:10px;background:var(--slime2)"><div><strong>${esc(d.nome)}</strong>${d.desc?`<p style="margin:2px 0">${esc(d.desc)}</p>`:''}<p>${esc(P[p].n[0].toUpperCase()+P[p].n.slice(1))} · versão ${d.v} · criado por ${esc(d.by)} · peças: ${Object.entries(d.parts).map(([k,c])=>c+' '+E.PARTS[k].n).join(', ')} · ajuda a vila em +${Math.round(E.dBonus(p)*100)}%</p></div></div>`}).join('')}</div>`:'<p class="note">Assim que a vila conhecer as ferramentas, os slimes começam a desenhar invenções.</p>'}</div>
   <div><h3>Evolução dos genes</h3>${l?`<p class="note">Média da vila hoje: ${Object.keys(L).map(k=>`${L[k]} ${Math.round(l[k]*100)}${f&&f!==l?` (${l[k]>=f[k]?'+':''}${Math.round((l[k]-f[k])*100)} desde o dia ${f.d})`:''}`).join(' · ')}.</p>`+(l.bn!==undefined?`<p class="note">Cérebros: atenção ao que a vila precisa ${Math.round(l.bn*100)}, foco no que já sabem ${Math.round(l.bs*100)}, desempenho médio ${Math.round(l.fit*10)}${(()=>{const f2=h.find(x=>x.fit!==undefined);return f2&&f2!==l?` (${l.fit>=f2.fit?'+':''}${Math.round((l.fit-f2.fit)*10)} desde o dia ${f2.d})`:''})()}.</p>`:''):'<p class="note">Os slimes estão começando a guardar seus genes. Amanhã já dá para ver a primeira medida.</p>'}</div>`})()}

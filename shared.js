@@ -23,6 +23,9 @@ const B={
  casarao:{n:'Casarão',home:1,lv:5,req:{construcao:150},cost:{madeira:60,pedra:60,tijolos:50},d:'Casa grande com jardim, para slimes experientes.'},
  predio:{n:'Prediozinho',home:1,lv:6,tech:'engenharia',req:{construcao:300},needs:'escola',cost:{tijolos:150,pedra:100,ferramentas:10},d:'Três andares com janelas iluminadas. Precisa de escola e da descoberta Engenharia.'},
  edificio:{n:'Edifício',home:1,lv:7,tech:'eletricidade',req:{construcao:600},needs:'garagem',cost:{tijolos:300,pedra:200,ferramentas:40},d:'Prédio alto. Precisa da descoberta Eletricidade.'},
+ torre_jardim:{n:'Torre-jardim',home:1,lv:8,tech:'fut3',req:{construcao:900},cost:{tijolos:400,pedra:250,mudas:120,ferramentas:60},d:'Prédio coberto de plantas, com hortas em cada andar. Precisa de 3 descobertas do futuro.'},
+ cupula:{n:'Casa-cúpula',home:1,lv:9,tech:'fut8',req:{construcao:1300},cost:{tijolos:700,pedra:400,ferramentas:150},d:'Cúpula de vidro com jardim por dentro. Precisa de 8 descobertas do futuro.'},
+ arcologia:{n:'Arcologia',home:1,lv:10,tech:'fut15',req:{construcao:1800},cost:{tijolos:1200,pedra:800,ferramentas:300,mudas:250},d:'Uma cidade inteira dentro de um prédio gigante. Precisa de 15 descobertas do futuro.'},
  horta:{n:'Horta',req:{natureza:10},cost:{madeira:6},d:'+30% de frutas para todos.'},
  viveiro:{n:'Viveiro de mudas',req:{natureza:25},cost:{madeira:10,agua:10},d:'Planta árvores novas e aumenta a floresta.'},
  oficina:{n:'Oficina',req:{carpintaria:12},cost:{madeira:15},d:'Carpinteiros fazem ferramentas (+produção).'},
@@ -336,11 +339,11 @@ function Engine(S){
  }
  const canAfford=c=>Object.entries(c).every(([r,v])=>(S.res[r]||0)>=v);
  function qualifies(s,type){const b=B[type];if(b.tot&&total(s)<b.tot)return false;if(b.minN&&S.slimes.length<b.minN)return false;if(b.tech&&!known(b.tech))return false;if(b.needs&&!(b.needs==='caminho'?S.paths.length>=20:has(b.needs)))return false;const f=S.taught[type]?.6:1;return Object.entries(b.req).every(([d,v])=>(s.k[d]||0)>=v*f)}
- const facLimit=()=>1+Math.floor(S.slimes.length/25);
+ const facLimit=()=>1+Math.floor(S.slimes.length/25)+Math.max(0,(S.era||0)-5)*2;
  function build(s,type,by){
   const b=B[type];by=by||s;if(!qualifies(by,type)||!canAfford(b.cost))return false;
   let spot;
-  if(b.home){const h=home(s);if(h&&B[h.type].lv>=b.lv)return false;if(b.lv>=4){const sorted=S.slimes.map(total).sort((x,y)=>y-x),rank=sorted.indexOf(total(s))/Math.max(1,sorted.length),cap=rank<.25?7:rank<.5?6:rank<.75?5:4;if(b.lv>cap)return false}if(h){spot={x:h.x,y:h.y};S.buildings=S.buildings.filter(x=>x!==h)}}
+  if(b.home){const h=home(s);if(h&&B[h.type].lv>=b.lv)return false;if(b.lv>=4){const sorted=S.slimes.map(total).sort((x,y)=>y-x),rank=sorted.indexOf(total(s))/Math.max(1,sorted.length),cap=(rank<.25?7:rank<.5?6:rank<.75?5:4)+Math.min(3,Math.floor((S.futN||0)/3));if(b.lv>cap)return false}if(h){spot={x:h.x,y:h.y};S.buildings=S.buildings.filter(x=>x!==h)}}
   else if(cnt(type)>=Math.min(facLimit(),(b.max??99)))return false;
   if(!spot){const hh=home(s);spot=findSpot(hh?hh.x:0,hh?hh.y+1:1,s);if(!spot)return false}
   for(const[r,v]of Object.entries(b.cost))S.res[r]-=v;
@@ -601,7 +604,7 @@ function Engine(S){
  const day=()=>clock(S.steps).day;
  const yearOf=d=>Math.floor((d-1)/28)+1;
  function hist(t){S.history.unshift({d:day(),t});if(S.history.length>300)S.history.length=300}
- const known=id=>!!S.disc[id];
+ const known=id=>id&&id.startsWith&&id.startsWith('fut')?(S.futN||0)>=+id.slice(3):!!S.disc[id];
  function grant(id){if(!DISC[id]||S.disc[id])return;for(const r of DISC[id][2])grant(r);S.disc[id]=day()}
  const dcost=id=>Math.round(DISC[id][4]*COSTM*(1+DISC[id][1]*1.2));
  const invCost=()=>Math.round(250000*Math.pow(1.1,S.invN||0));
@@ -609,18 +612,18 @@ function Engine(S){
  const eraIcon=i=>i<ERAI.length?ERAI[i]:'🌌';
  function calcEra(){
   let e=0;for(let i=0;i<ERAS.length;i++){const ids=Object.keys(DISC).filter(k=>DISC[k][1]===i);const kn=ids.filter(known).length;if(kn>=Math.ceil(ids.length*.6))e=i;else break}
-  if(Object.keys(DISC).every(known))e=ERAS.length-1+1+Math.floor((S.invN||0)/10);
+  if(Object.keys(DISC).every(known))e=ERAS.length-1+1+Math.floor(((S.invN||0)+(S.futN||0))/8);
   return e;
  }
  function available(){return Object.keys(DISC).filter(k=>!known(k)&&DISC[k][2].every(known))}
  function pickTarget(){
   const av=available();
   if(S.event&&!S.event.soft&&EVENTS[S.event.k]&&av.includes(EVENTS[S.event.k].sol))return EVENTS[S.event.k].sol;
-  if(!av.length)return Object.keys(DISC).every(known)?'inv':null;
+  if(!av.length)return Object.keys(DISC).every(known)?(Math.random()<.65?'fut':'inv'):null;
   av.sort((a,b)=>dcost(a)-dcost(b));return pick(av.slice(0,2));
  }
  const TM={natureza:['coleta','agricultura','irrigacao','moinho_agua','cidade_verde'],construcao:['tijolo','engenharia'],culinaria:['fogo','ceramica'],saude:['ervas_med','saneamento','vacinas'],arte:['musica'],agua:['barco','moinho_agua'],carpintaria:['roda','motor'],pedra:['roda','metalurgia'],ciencia:['escrita','imprensa','computador'],defesa:['fogo','metalurgia']};
- function techMult(d){let m=1;for(const id of TM[d]||[])if(known(id))m+=.15;m*=eventMult(d);return m}
+ function techMult(d){let m=1+futBonus(d);for(const id of TM[d]||[])if(known(id))m+=.15;m*=eventMult(d);return m}
  function techAll(){let m=1;for(const id of ['ferramentas','metalurgia','robos','eletricidade'])if(known(id))m+=.05;m+=.25*Math.log2(1+(S.invN||0))+obraEf('trabalho')*.1;return m}
  const learnMult=()=>1+['escrita','imprensa','computador','internet'].filter(known).length*.08+obraEf('saber')*.1;
  function eventMult(d){
@@ -644,12 +647,20 @@ function Engine(S){
   return base*m*(1+dBonus('energia'))*(1+Math.min(.6,roleN('pesquisa')*.06)+obraEf('pesquisa')*.3);
  }
  function research(){
-  if(!S.cur||(S.cur!=='inv'&&known(S.cur)))S.cur=pickTarget();
+  if(!S.cur||(S.cur!=='inv'&&S.cur!=='fut'&&known(S.cur)))S.cur=pickTarget();
   if(S.event&&EVENTS[S.event.k]&&!known(EVENTS[S.event.k].sol)&&available().includes(EVENTS[S.event.k].sol))S.cur=EVENTS[S.event.k].sol;
   if(!S.cur)return;
   S.rp=(S.rp||0)+rpGain();
+  if(S.cur==='fut'){
+   const c=futCost();if(S.rp<c)return;S.rp-=c;const {d,nome}=futStep();
+   S.futN=(S.futN||0)+1;S.fut=S.fut||[];S.fut.unshift({n:nome,d,day:day()});if(S.fut.length>60)S.fut.length=60;
+   const s=S.slimes.slice().sort((a,b)=>(b.k[d]||0)*genes(b).cur-(a.k[d]||0)*genes(a).cur)[0];if(s){gain(s,d,6);addFact(s,d,`A vila descobriu: ${nome}.`)}
+   const tier=Object.entries(B).find(([k,b])=>b.tech==='fut'+S.futN);
+   log(`🔭 Descoberta do futuro nº ${S.futN}: ${nome}! ${s?s.name+' liderou a pesquisa. ':''}${DOMS[d].n} rende um pouco mais.${tier?` Agora dá para construir: ${tier[1].n}!`:''}`);hist(`Descobriram ${nome} (descoberta do futuro nº ${S.futN}).`);
+   S.cur=null;checkEra();return;
+  }
   if(S.cur==='inv'){
-   const c=invCost();if(S.rp<c)return;S.rp-=c;
+   const c=invCost2();if(S.rp<c)return;S.rp-=c;
    let nm=null;{const inv=S.slimes.slice().sort((a,b)=>genes(b).cri*(1+(b.k.ciencia||0))-genes(a).cri*(1+(a.k.ciencia||0)))[0];for(let i=0;i<25&&!nm;i++){const d=tryDesign(inv,null,true);if(d)nm=d.nome}}
    if(!nm||S.inv.includes(nm))for(let i=0;i<30;i++){nm=pick(INV_A)+' '+pick(INV_B);if(!S.inv.includes(nm))break}
    S.invN=(S.invN||0)+1;S.inv.unshift(nm);if(S.inv.length>40)S.inv.length=40;
@@ -1132,8 +1143,43 @@ function Engine(S){
    for(const [r,need] of Object.entries(x.burn.c)){const got=x.burn.got[r]||0;if(got>=need)continue;done=false;const v=Math.min(Math.max(0,(S.res[r]||0)-5),need-got,bl*.3);if(v>0){S.res[r]-=v;x.burn.got[r]=Math.round((got+v)*10)/10}}
    if(done){delete x.burn;const s=S.slimes.filter(q=>q.profD==='construcao').sort((p,q)=>(q.k.construcao||0)-(p.k.construcao||0))[0];log(`🔨 ${s?s.name+' e os construtores':'Os construtores'} reconstruíram ${B[x.type].n.toLowerCase()} que o dragão tinha queimado!`)}}}
  }
+ // ===================== EVOLUÇÃO SEM FIM =====================
+ // depois da árvore de descobertas, a vila continua descobrindo coisas novas para sempre (geradas), gastando os pontos guardados
+ // substantivos com gênero (m/f) e adjetivos [masculino, feminino]
+ const FUTN={natureza:[['Pomar:m','Floresta:f','Semente:f','Jardim:m','Colmeia:f'],[['das nuvens'],['que canta'],['de cristal'],['gigante'],['lunar'],['que brilha'],['de estrelas'],['arco-íris']]],
+  construcao:[['Tijolo:m','Ponte:f','Torre:f','Muro:m','Telhado:m'],[['flutuante'],['de luz'],['que cresce'],['de vidro vivo'],['de nuvem'],['que se conserta sozinho','que se conserta sozinha']]],
+  carpintaria:[['Madeira:f','Engrenagem:f','Roda:f','Martelo:m'],[['que dobra'],['de mel'],['eterno','eterna'],['dançante'],['sem peso']]],
+  pedra:[['Pedra:f','Cristal:m','Mina:f','Metal:m'],[['que flutua'],['do fundo da Terra'],['que guarda luz'],['estelar'],['líquido','líquida']]],
+  culinaria:[['Sopa:f','Geleia:f','Forno:m','Pão:m'],[['que dá energia'],['de estrela'],['das cores'],['infinito','infinita'],['que nunca estraga']]],
+  ciencia:[['Teoria:f','Máquina:f','Mapa:m','Lente:f','Computador:m'],[['do tempo'],['das estrelas'],['dos sonhos'],['quântico','quântica'],['das gotas'],['do universo']]],
+  arte:[['Música:f','Pintura:f','Dança:f','Teatro:m'],[['das galáxias'],['de luz'],['que conta histórias'],['que flutua'],['das cores novas']]],
+  saude:[['Remédio:m','Abraço:m','Chá:m','Curativo:m'],[['de luz'],['que cura tristeza'],['das estrelas'],['gelatinoso'],['que faz viver mais']]],
+  defesa:[['Escudo:m','Muralha:f','Sino:m','Farol:m'],[['de luz'],['invisível'],['que espanta dragões'],['de som'],['encantado','encantada']]],
+  agua:[['Fonte:f','Barco:m','Chuva:f','Rio:m'],[['que voa'],['de cristal'],['inteligente'],['das nuvens'],['que nunca seca']]]};
+ const futCost=()=>Math.round(450000*(1+(S.futN||0)*.15));
+ const invCost2=()=>Math.round(400000*(1+(S.invN||0)*.04));
+ const futBonus=d=>(S.fut||[]).filter(f=>f.d===d).length*.03;
+ function futStep(){
+  // escolhe o domínio que a vila mais precisa ou mais gosta
+  const nd=needs();const ds=DK.slice().sort((a,b)=>(nd[b]||0)+Math.random()*1.5-(nd[a]||0)-Math.random()*1.5);const d=ds[0];
+  const [A,Bn]=FUTN[d]||FUTN.ciencia;let nome=null;
+  const mk=()=>{const [n,g]=pick(A).split(':'),ad=pick(Bn);return n+' '+(g==='f'&&ad[1]?ad[1]:ad[0])};
+  for(let i=0;i<40;i++){const t=mk();if(!(S.fut||[]).some(f=>f.n===t)){nome=t;break}}
+  if(!nome)nome=mk()+' '+((S.futN||0)+1);
+  return{d,nome};
+ }
+ function tradeStep(){
+  // caravanas levam o excesso de recursos para as vilas vizinhas, que mandam de volta ideias e ajudam a crescer
+  if(S.steps%DAYSTEPS!==150||!S.villages.length)return;
+  const out=[];for(const r of ['madeira','pedra','tijolos','arte','ferramentas','ervas','agua','remedios','mudas']){const c=capOf(r);if((S.res[r]||0)>c*.85){const v=Math.round((S.res[r]-c*.6));S.res[r]-=v;out.push([r,v])}}
+  if(!out.length)return;const tot=out.reduce((a,x)=>a+x[1],0);const vs=S.villages.slice().sort((a,b)=>(a.era||0)-(b.era||0)||a.pop-b.pop);const v=vs[0];
+  v.pop+=Math.max(1,Math.round(tot/4000));v.trade=(v.trade||0)+tot;if((v.era||0)<(S.era||0)+2&&Math.random()<.3)v.era=(v.era||0)+1;
+  const rp=Math.round(tot*.4);S.rp=(S.rp||0)+rp;S.traded=(S.traded||0)+tot;
+  const s=S.slimes.filter(x=>x.prof==='comerciante')[0]||pick(S.slimes);gain(s,'arte',2);
+  log(`🐪 ${s.name} levou uma caravana para ${v.name} com ${out.slice(0,3).map(([r,x])=>fmt(x)+' de '+RES[r].toLowerCase()).join(', ')}${out.length>3?' e mais':''}. Em troca, ${v.name} mandou ideias novas para os sábios!`);
+ }
  function civStep(){
-  research();evoStep();spoil();obraStep();archStep();bridgeStep();if(S.steps%10===0)profStep();if(S.steps%DAYSTEPS===50)villageStep();for(let i=0,n=3+roleN('lingua')*2;i<n;i++)nameGame(false);if(S.steps%DAYSTEPS===150)langDay();
+  research();evoStep();spoil();obraStep();archStep();bridgeStep();if(S.steps%10===0)profStep();tradeStep();if(S.steps%DAYSTEPS===50)villageStep();for(let i=0,n=3+roleN('lingua')*2;i<n;i++)nameGame(false);if(S.steps%DAYSTEPS===150)langDay();
   if(S.steps%10===0){generations();colonies();pollution()}
   events();
   if(has('fabrica'))add('ferramentas',.1*cnt('fabrica'));
@@ -1305,7 +1351,7 @@ function Engine(S){
  }
  if(!S.ideasScanned){S.ideasScanned=1;for(const x of S.slimes)for(const m of x.chat)if(m.r==='u'&&m.t&&safeText(m.t))teachIdea(x,m.a||'Visitante',m.t)}
  if(S._needProf){delete S._needProf;S.buildings=S.buildings.filter(b=>b.type!=='ponte');indexB();const ord=S.slimes.slice().sort((a,b)=>total(b)-total(a));for(const x of ord){if(x.prof)continue;const k=chooseProf(x);if(k)setProf(x,k)}log('🧑‍🔧 Os slimes organizaram os ofícios da vila: cada ofício tem vagas, e os mestres vão escolher aprendizes.');hist('A vila organizou os ofícios, com mestres e aprendizes.')}
- return{S,T,inB,isWet,home,has,needs,run,talk,capOf,known,available,dcost,invCost,eraName,eraIcon,calcEra,rpGain,ageDays,lifeOf,yearOf,clock:()=>clock(S.steps),learnResearch,localResearch,researchPlan,log,profInfo,allProfs,profCap,profCount,bestArch,ROOFS,WINS,DECO,SPOIL,spoilMult,OBRAS,inZone,slimeWord,CONC,cn,brain,falaTier,FALA_N,brainProbs,genes,fitness,dBonus,PARTS,PURP,get fruitTrees(){return fruitTrees},get treeCount(){return treeCount}};
+ return{futCost,invCost2,S,T,inB,isWet,home,has,needs,run,talk,capOf,known,available,dcost,invCost,eraName,eraIcon,calcEra,rpGain,ageDays,lifeOf,yearOf,clock:()=>clock(S.steps),learnResearch,localResearch,researchPlan,log,profInfo,allProfs,profCap,profCount,bestArch,ROOFS,WINS,DECO,SPOIL,spoilMult,OBRAS,inZone,slimeWord,CONC,cn,brain,falaTier,FALA_N,brainProbs,genes,fitness,dBonus,PARTS,PURP,get fruitTrees(){return fruitTrees},get treeCount(){return treeCount}};
 }
 
 const Mundo={ERAS,ERAI,DISC,EVENTS,CULT,DOMS,DK,RES,B,TASK,BUGS,PRED,ENC,WIKI,NAMES,FRUITC,MAXS,Engine,newState,wikiSearch,total,level,profOf,profName,detect,clean,safeText,clock,SEASONS,DAYSTEPS,words,h2,vn,fbm,fmt};
