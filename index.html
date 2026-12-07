@@ -208,7 +208,7 @@ async function fetchWorld(){
  }
  const r=await fetch('world.json?t='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error('sem dados');return await r.json();
 }
-function checkGround(){const key=JSON.stringify(S.bounds)+':'+S.planted.length+':'+(S.paths||[]).length+':'+(S.bridges||[]).length+':'+(S.villages||[]).filter(v=>v.zone).length;if(key!==lastKey){lastKey=key;groundDirty=true}}
+function checkGround(){const key=JSON.stringify(S.bounds)+':'+S.planted.length+':'+(S.paths||[]).length+':'+(S.bridges||[]).length+':'+(S.cut||[]).length+':'+(S.villages||[]).filter(v=>v.zone).length;if(key!==lastKey){lastKey=key;groundDirty=true}}
 async function load(){
  try{
   if(MINE&&S)return;
@@ -312,6 +312,7 @@ function rebuildGround(){
   // margens
   for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]]){if(isWet(T(x+dx,y+dy))){g.fillStyle='rgba(205,190,140,.55)';if(dx===1)g.fillRect(px+TS-4,py,4,TS);if(dx===-1)g.fillRect(px,py,4,TS);if(dy===1)g.fillRect(px,py+TS-4,TS,4);if(dy===-1)g.fillRect(px,py,TS,4)}}
   if(t.fl){const cols=['#fff6a8','#ffffff','#ffb3d1','#c9b6ff'];g.fillStyle=cols[Math.floor(hv*4)];for(let k=0;k<3;k++)g.fillRect(px+6+h2(x,y,k)*20,py+6+h2(y,x,k)*20,3,3)}
+  if(t.cut){g.fillStyle='#7a5532';g.beginPath();g.ellipse(px+16,py+20,6,4,0,0,7);g.fill();g.fillStyle='#c9a46a';g.beginPath();g.ellipse(px+16,py+18,5,3,0,0,7);g.fill();g.strokeStyle='#8a6a3c';g.lineWidth=1;g.beginPath();g.ellipse(px+16,py+18,2.5,1.5,0,0,7);g.stroke()}
   if(t.rk){g.fillStyle='#8d918a';g.beginPath();g.ellipse(px+16,py+20,8,5,0,0,7);g.fill();g.fillStyle='#a9ada5';g.beginPath();g.ellipse(px+14,py+18,4,2,0,0,7);g.fill()}
   if(t.t==='T'){trees.push({x,y,t});if(inB(x,y)){treeCount++;if(t.kind==='fruta')fruitTrees++}}
  }
@@ -805,6 +806,7 @@ ${(()=>{let h='';const o=S.obra;
   if((S.obras||[]).length)h+=`<p class="note">Obras prontas: ${S.obras.map(x=>esc(x.n)).join(', ')}.</p>`;
   const sp=E.spoilMult?E.spoilMult():1;h+=`<h3>🍂 Comida fresca</h3><p class="note">Frutas, insetos e refeições estragam com o tempo, e comida guardada demais apodrece ainda mais rápido. Por isso os slimes precisam sair todo dia para colher e caçar comida fresquinha. Celeiros, cerâmica e geladeiras (eletricidade) fazem a comida durar mais: hoje ela estraga ${Math.round(sp*100)}% da velocidade normal.${S.stolen?` As raposas já roubaram ${fmt(S.stolen)} porções.`:''}</p>`;
   const W2=S.wild||[],D=S.drag,burnt=S.buildings.filter(b=>b.burn);
+  if(S.cutTotal)h+=`<h3>🌳 Árvores cortadas e replantadas</h3><p class="note">Para a vila crescer, os slimes podem cortar árvores perto das casas, mas cada árvore cortada vira a promessa de uma muda plantada bem mais longe. Cortadas: ${S.cutTotal}. Replantadas: ${S.replanted||0}${S.replantDue>0?` (faltam ${S.replantDue}, esperando mudas)`:''}.</p>`;
   h+=`<h3>⚔️ Perigos da floresta</h3><p class="note">${W2.filter(a=>a.k==='raposa').length?`🦊 Raposas: ${W2.filter(a=>a.k==='raposa').map(a=>esc(a.nome)).join(', ')}. Elas entram de mansinho no celeiro para roubar comida. `:''}${W2.filter(a=>a.k==='lobo').length?`🐺 Matilha de lobos: ${W2.filter(a=>a.k==='lobo').map(a=>esc(a.nome)).join(', ')}. De noite eles tentam pegar slimes que trabalham longe da praça. `:''}${D?`🐉 O dragão ${esc(D.nome)} dorme na montanha${D.fly?' e está atacando agora!':D.vezes?` e já atacou ${D.vezes} ${D.vezes>1?'vezes':'vez'}.`:'.'} `:''}Os guardiões protegem a vila: hoje são ${S.slimes.filter(x=>x.prof==='guardiao').length}.${burnt.length?` 🔨 Em reconstrução depois do fogo: ${burnt.map(b=>esc(B[b.type].n)).join(', ')}.`:''}</p>`;
   const cap=E.profCap?E.profCap():0,ps=E.allProfs?E.allProfs():[];
   if(ps.length){h+=`<h3>👷 Ofícios da vila</h3><p class="note">Cada ofício tem no máximo ${cap} slimes. Quando todos lotam, a vila inventa um ofício novo. Cada mestre escolhe um aprendiz, que herda o ofício quando o mestre se vai.</p><div class="blist">${ps.map(k=>{const pi=E.profInfo(k),who=S.slimes.filter(x=>x.prof===k),apr=S.slimes.filter(x=>x.apr&&who.some(m=>m.id===x.apr));return `<div class="bitem"><strong>${esc(pi.n)} · ${who.length}/${cap}</strong><p>${who.length?who.map(x=>esc(x.name)).join(', '):'vaga aberta'}${apr.length?` · aprendizes: ${apr.map(x=>esc(x.name)).join(', ')}`:''}</p></div>`}).join('')}</div>`}

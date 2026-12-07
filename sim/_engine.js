@@ -81,6 +81,7 @@ function Engine(S){
  }
  S.bugs=S.bugs||[];S.threat=S.threat||0;S.alerta=S.alerta||0;if(S.pred===undefined)S.pred=null;S.bugId=S.bugId||1;S.res.insetos=S.res.insetos||0;
  const plantedSet=new Set(S.planted.map(p=>p[0]+','+p[1]));
+ S.cut=S.cut||[];const cutSet=new Set(S.cut.map(p=>p[0]+','+p[1]));if(S.replantDue===undefined)S.replantDue=0;
  const tcache=new Map(),bAt=new Map();
  let fruitTrees=0,treeCount=0;
  function treeAt(x,y){const k=h2(x,y,S.seed+11);return{t:'T',kind:y<-10?(k<.2?'fruta':'pinho'):k<.32?'fruta':k<.72?'copa':'pinho',fc:FRUITC[Math.floor(k*1000)%4],sz:.85+h2(x,y,S.seed+5)*.35}}
@@ -98,7 +99,7 @@ function Engine(S){
   if(n>.56||hv<.05)return treeAt(x,y);
   return{t:'G',fl:hv<.1,rk:y>-9&&y<-5&&hv>.92};
  }
- function T(x,y){const key=x+','+y;let t=tcache.get(key);if(!t){t=plantedSet.has(key)?treeAt(x,y):baseTerrain(x,y);if(t.t==='T'&&S.villages&&S.villages.length&&inZone(x,y))t={t:'G'};tcache.set(key,t)}return t}
+ function T(x,y){const key=x+','+y;let t=tcache.get(key);if(!t){t=plantedSet.has(key)?treeAt(x,y):baseTerrain(x,y);if(t.t==='T'&&cutSet.has(key))t={t:'G',cut:1};if(t.t==='T'&&S.villages&&S.villages.length&&inZone(x,y))t={t:'G'};tcache.set(key,t)}return t}
  const isWet=t=>t.t==='W'||t.t==='F';
  const pathSet=new Set((S.paths||[]).map(p=>p[0]+','+p[1]));
  function indexB(){bAt.clear();for(const b of S.buildings)bAt.set(b.x+','+b.y,b)}
@@ -112,7 +113,30 @@ function Engine(S){
   return true;
  }
  function freeSpots(limit){let n=0;const b=S.bounds;for(let y=b.y0+1;y<b.y1;y++)for(let x=b.x0+1;x<b.x1;x++)if(buildable(x,y)&&++n>=limit)return n;return n}
- function findSpot(cx,cy){let best=null,bd=1e9;const b=S.bounds;for(let y=b.y0+1;y<b.y1;y++)for(let x=b.x0+1;x<b.x1;x++){if(!buildable(x,y))continue;const d=Math.hypot(x-cx,(y-cy)*1.2)+h2(x,y,S.seed+99)*1.5;if(d<bd){bd=d;best={x,y}}}return best}
+ // árvores perto da vila podem ser cortadas para dar lugar a construções, mas cada uma precisa ser replantada bem mais longe
+ const hubXY=()=>{const h=S.buildings.find(b=>b.type==='praca');return h?{x:h.x,y:h.y}:{x:0,y:1}};
+ const coreR=()=>6+Math.sqrt(S.buildings.length)*1.6;
+ function clearable(x,y){
+  if(S.villages.length&&inZone(x,y))return false;
+  if(!inB(x,y)||T(x,y).t!=='T'||plantedSet.has(x+','+y))return false;
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const t=T(x+dx,y+dy);if(isWet(t)||t.t==='C')return false;if(bAt.has((x+dx)+','+(y+dy)))return false}
+  return true;
+ }
+ function cutTree(x,y,s){const k=x+','+y;S.cut.push([x,y]);cutSet.add(k);tcache.delete(k);S.replantDue++;S.cutTotal=(S.cutTotal||0)+1;add('madeira',8);countTrees();
+  if(Math.random()<.25)log(`🪓 ${s?s.name:'Os construtores'} cortou uma árvore perto da vila para abrir espaço e prometeu replantar uma muda bem mais longe.`)}
+ function replant(){
+  if(S.replantDue<=0||(S.res.mudas||0)<1)return;const b=S.bounds,h=hubXY(),R=coreR()+6;
+  for(let i=0;i<50;i++){const x=b.x0+1+Math.floor(Math.random()*(b.x1-b.x0-1)),y=b.y0+1+Math.floor(Math.random()*(b.y1-b.y0-1));
+   if(Math.hypot(x-h.x,y-h.y)<R||T(x,y).t!=='G'||inZone(x,y)||pathSet.has(x+','+y))continue;
+   if(S.buildings.some(bb=>Math.abs(bb.x-x)<=2&&Math.abs(bb.y-y)<=2))continue;
+   const k=x+','+y;if(cutSet.has(k))continue;S.planted.push([x,y]);plantedSet.add(k);tcache.delete(k);S.replantDue--;S.res.mudas-=1;S.replanted=(S.replanted||0)+1;countTrees();
+   if(S.replanted%25===0)log(`🌳 Os slimes já replantaram ${S.replanted} árvores longe da vila para cada árvore que cortaram. A floresta continua crescendo!`);return}
+ }
+ function findSpot(cx,cy,s){let best=null,bd=1e9,cb=null,cd=1e9;const b=S.bounds,h=hubXY(),R=coreR();for(let y=b.y0+1;y<b.y1;y++)for(let x=b.x0+1;x<b.x1;x++){const d=Math.hypot(x-cx,(y-cy)*1.2)+h2(x,y,S.seed+99)*1.5;
+  if(d<cd&&S.replantDue<20&&Math.hypot(x-h.x,y-h.y)<R&&clearable(x,y)){cd=d;cb={x,y}}
+  if(!buildable(x,y))continue;if(d<bd){bd=d;best={x,y}}}
+  if(cb&&cd+3<bd){cutTree(cb.x,cb.y,s);if(buildable(cb.x,cb.y))return cb}
+  return best}
  const home=s=>S.buildings.find(b=>b.id===s.home);
  const has=t=>S.buildings.some(b=>b.type===t);
  const cnt=t=>S.buildings.filter(b=>b.type===t).length;
@@ -152,7 +176,7 @@ function Engine(S){
   let spot;
   if(b.home){const h=home(s);if(h&&B[h.type].lv>=b.lv)return false;if(b.lv>=4){const sorted=S.slimes.map(total).sort((x,y)=>y-x),rank=sorted.indexOf(total(s))/Math.max(1,sorted.length),cap=rank<.25?7:rank<.5?6:rank<.75?5:4;if(b.lv>cap)return false}if(h){spot={x:h.x,y:h.y};S.buildings=S.buildings.filter(x=>x!==h)}}
   else if(cnt(type)>=Math.min(facLimit(),(b.max??99)))return false;
-  if(!spot){const hh=home(s);spot=findSpot(hh?hh.x:0,hh?hh.y+1:1);if(!spot)return false}
+  if(!spot){const hh=home(s);spot=findSpot(hh?hh.x:0,hh?hh.y+1:1,s);if(!spot)return false}
   for(const[r,v]of Object.entries(b.cost))S.res[r]-=v;
   const nb={id:S.nextId++,type,x:spot.x,y:spot.y,owner:s.id,at:Date.now()};
   S.buildings.push(nb);if(b.home)s.home=nb.id;indexB();
@@ -970,6 +994,7 @@ function Engine(S){
   S.steps=(S.steps||0)+1;
   civStep();if(last)for(let i=0;i<4;i++)nameGame(true);
   if(S.steps%3===0){autoBuild();checkExpand()}
+  if(S.steps%4===0)replant();
   if(S.steps%15===0)upgrade();
   if(S.steps%5===0&&S.ideas.length)workIdeas();
   if(has('estaleiro')&&S.steps%4===0)add('refeicoes',.4*(S.buildings.find(b=>b.type==='estaleiro').nv||1));
