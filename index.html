@@ -496,7 +496,7 @@ function drawBridges(g){
 const WV={};
 function drawWild(a,tm){let v=WV[a.id];if(!v)v=WV[a.id]={x:a.x,y:a.y,ph:h2(a.id,3,7)*6.28};
  const tx=a.x+Math.sin(tm/(5200+a.id%7*300)+v.ph)*(a.mode==='casa'?1.6:.3),ty=a.y+Math.cos(tm/(6100+a.id%5*400)+v.ph)*(a.mode==='casa'?1:.2);
- const dx=tx-v.x;v.x+=(tx-v.x)*.03;v.y+=(ty-v.y)*.03;v.dir=Math.abs(dx)>.01?Math.sign(dx):v.dir||1;
+ const nx=v.x+(tx-v.x)*.03,ny=v.y+(ty-v.y)*.03,dx=tx-v.x;{const t2=T(Math.round(nx),Math.round(ny));if(!isWet(t2)&&t2.t!=='C'){v.x=nx;v.y=ny}else if(isWet(T(Math.round(v.x),Math.round(v.y)))){v.x=a.hx;v.y=a.hy}}v.dir=Math.abs(dx)>.01?Math.sign(dx):v.dir||1;
  drawPred({k:a.k,x:v.x,y:v.y,ph:v.ph,dir:v.dir},tm,a.mode==='casa');
  if(cam.z>1.3){const z=cam.z*TS;ctx.font=`600 ${Math.max(10,z*.2)}px "Baloo 2",sans-serif`;ctx.textAlign='center';ctx.fillStyle='rgba(0,0,0,.5)';ctx.fillText(a.nome,sx(v.x+.5)+1,sy(v.y+.7)+z*.32+1);ctx.fillStyle=a.k==='lobo'?'#dfe4ec':'#ffcf9e';ctx.fillText(a.nome,sx(v.x+.5),sy(v.y+.7)+z*.32);ctx.textAlign='left'}}
 function drawDragon(tm){const D=S.drag;if(!D||D.lx===undefined)return;const z=cam.z*TS;
