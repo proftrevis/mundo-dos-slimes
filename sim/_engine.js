@@ -1047,6 +1047,25 @@ function Engine(S){
  function capOf(k){const n=S.slimes.length,cel=1+.5*cnt('celeiro');if(k==='frutas'||k==='refeicoes'||k==='insetos')return Math.round((300+60*n)*cel);if(k==='madeira'||k==='pedra'||k==='tijolos')return 400+80*n;if(k==='ferramentas'||k==='remedios')return 100+15*n;return 300+50*n}
  function run(steps){for(let i=0;i<steps;i++){step(i===steps-1);if(i%20===0)for(const k in S.res)if(S.res[k]>capOf(k))S.res[k]=capOf(k)}for(const k in S.res)S.res[k]=Math.round(Math.max(0,Math.min(S.res[k],capOf(k)))*100)/100}
  function news(){const l=S.log.slice(0,25).map(x=>x.t).filter(t=>/(nasceu|construiu|apareceu|espantaram|melhorou|chegou|cresceu|primavera|verão|outono|inverno|caçou)/i.test(t)&&!/(ideia de|ensinou|pedido de|conversou)/.test(t));return l.length?pick(l.slice(0,6)):null}
+ // entende o tipo de pergunta e o assunto: "o que é X", "quem foi X", "como funciona X", "por que X"...
+ const ANS={};
+ function qInfo(text){
+  const t=String(text||'').trim().replace(/[?!.]+$/,'').replace(/\s+/g,' ');const n=norm(t);
+  const P=[[/^(?:voce sabe |vc sabe |sabe |me (?:diz|fala|conta|explica) )?(?:o )?(?:que|oque) (?:e|eh|sao|significa|quer dizer|seria) (?:um |uma |o |a |os |as )?(.+)/,'oque'],
+   [/^(?:voce sabe |sabe )?quem (?:foi|e|eh|era|sao|inventou|descobriu|criou) (?:o |a |os |as )?(.+)/,'quem'],
+   [/^(?:voce sabe |sabe )?como (?:funciona|funcionam|e feito|e feita|sao feitos|se faz|faz|nasce|nascem|vive|vivem|surgiu|surgem|e) (?:o |a |os |as |um |uma )?(.+)/,'como'],
+   [/^(?:voce sabe |sabe )?(?:por que|porque|pq|por qual motivo) (?:o |a |os |as )?(.+)/,'porque'],
+   [/^(?:voce sabe |sabe )?onde (?:fica|ficam|vive|vivem|mora|moram|esta|estao|e) (?:o |a |os |as )?(.+)/,'onde'],
+   [/^(?:voce sabe |sabe )?quando (?:foi|e|surgiu|nasceu|aconteceu|comecou|inventaram) (?:o |a |os |as )?(.+)/,'quando'],
+   [/^(?:voce sabe |sabe )?(?:quanto|quantos|quantas) (.+)/,'quanto'],
+   [/^(?:me )?(?:fala|conta|explica|ensina)(?: mais)? (?:sobre|de|do|da|dos|das) (.+)/,'oque']];
+  for(const [re,k] of P){const m=n.match(re);if(m){let tp=m[1].replace(/\b(voce|vc|pra mim|por favor|ai|hein|mesmo)\b/g,'').replace(/\s+/g,' ').trim();
+   // devolve o assunto com os acentos originais quando possível
+   const ws=tp.split(' ').filter(Boolean),orig=t.split(' ');const out=ws.map(w=>orig.find(o=>norm(o).replace(/[^a-z0-9-]/g,'')===w)||w).join(' ');
+   if(tp.length>=2)return{k,topic:out.slice(0,60)}}}
+  return null;
+ }
+ function aboutSlime(x){const pi=x.prof&&profInfo(x.prof);return `${x.name} é ${pi?pi.n.toLowerCase():profName(x).toLowerCase()} de nível ${level(x)}${x.apr?`, aprendiz de ${(S.slimes.find(m=>m.id===x.apr)||{}).name||'um mestre'}`:''}${x.suc&&S.slimes.find(m=>m.id===x.suc)?`, e está ensinando ${(S.slimes.find(m=>m.id===x.suc)).name}`:''}. Agora está ${x.task&&TASK[x.task]?TASK[x.task].v:'descansando'}.`}
  function answer(s,text,author,fr){
   author=author||'amigo';fr=fr||{n:1};
   const t=norm(text).trim(),n=S.slimes.length,ck=clock(S.steps),r=S.res;
@@ -1071,6 +1090,15 @@ function Engine(S){
    return s.scared>0?'Ainda estou um pouquinho assustado com o último bicho que apareceu… mas já vai passar!':S.pred?`Estou atento! ${PRED[S.pred.k].art[0].toUpperCase()+PRED[S.pred.k].art.slice(1)} ${PRED[S.pred.k].n} está rondando a vila.`:hung?'Estou com um pouco de fome. A vila precisa de mais comida!':'Estou ótimo! A barriga está cheia e a vila está tranquila.';
   }
   if(/(seu nome|quem (e|eh) voce|quem voce e|voce e quem)/.test(t))return `Eu sou ${s.name}! Sou ${profName(s).toLowerCase()}, estou no nível ${level(s)} e já juntei ${fmt(total(s))} de conhecimento.`;
+  {const other=S.slimes.find(x=>x!==s&&x.name.length>2&&new RegExp('\\b'+norm(x.name).replace(/[^a-z0-9 ]/g,'')+'\\b').test(t));if(other&&/(quem|como (esta|vai)|onde|conhece|amig)/.test(t)&&!/(o que|oque) (e|eh|sao)/.test(t))return `Conheço sim! ${aboutSlime(other)}`}
+  if(/(sua profissao|seu oficio|seu trabalho|qual (e )?(a )?sua (profissao|funcao)|o que voce faz)/.test(t)){const pi=s.prof&&profInfo(s.prof),ap=s.suc&&S.slimes.find(x=>x.id===s.suc);return pi?`Eu sou ${pi.n.toLowerCase()}! ${ap?`Estou ensinando ${ap.name} para continuar meu ofício um dia.`:'Ainda estou escolhendo um aprendiz para ensinar tudo o que sei.'}${s.tradicao&&s.tradicao.length?` Aprendi com ${s.tradicao.slice(-1)[0]}.`:''}`:s.apr?`Sou aprendiz! Estou aprendendo o ofício de ${(s.aprN||'').toLowerCase()} com ${(S.slimes.find(x=>x.id===s.apr)||{}).name||'meu mestre'}.`:'Ainda estou escolhendo meu ofício!'}
+  if(/dragao|brasa/.test(t)){const D=S.drag;return D?(D.fly?`Socorro! O dragão ${D.nome} está voando sobre a vila agora!`:`O dragão ${D.nome} dorme lá na montanha, do lado ${D.lx<0?'esquerdo':'direito'} do mapa.${D.vezes?` Ele já atacou ${D.vezes} ${D.vezes>1?'vezes':'vez'}, e a gente sempre reconstrói tudo.`:' Ainda não atacou… tomara que continue dormindo!'} Os guardiões ficam de olho.`):'Dragão? Ainda não vi nenhum por aqui… ainda bem!'}
+  if(/(guardi|quem protege|quem defende)/.test(t)){const gs=S.slimes.filter(x=>x.prof==='guardiao');return gs.length?`Nossos guardiões são ${gs.map(x=>x.name).join(', ')}. Eles espantam raposas, lobos e até o dragão!`:'Ainda não temos guardiões… precisamos de alguém corajoso!'}
+  if(/(lobo|matilha)/.test(t)){const ws=(S.wild||[]).filter(a=>a.k==='lobo');return ws.length?`A matilha da floresta tem ${ws.length} lobos: ${ws.map(a=>a.nome).join(', ')}. De noite eles tentam pegar quem trabalha longe da praça, por isso andamos juntinhos.`:'Por enquanto não tem lobos perto da vila.'}
+  if(/raposa/.test(t)){const ws=(S.wild||[]).filter(a=>a.k==='raposa');return ws.length?`As raposas espertinhas ${ws.map(a=>a.nome).join(', ')} vivem tentando roubar comida do celeiro!${S.stolen?` Já levaram ${fmt(S.stolen)} porções.`:''}`:'Não vi raposas hoje.'}
+  if(/(grande obra|obra|construindo agora|monumento)/.test(t)&&isQ){const o=S.obra;return o?`Estamos construindo a ${o.n}! ${o.d}`:(S.obras||[]).length?`Já terminamos ${S.obras.map(x=>x.n).join(', ')}. Logo vamos votar a próxima obra!`:'Ainda vamos votar a primeira grande obra da vila!'}
+  if(/(arvore|floresta|desmat|cort)/.test(t)&&/(cort|replant|derrub)/.test(t))return `Às vezes cortamos uma árvore perto das casas para construir, mas sempre plantamos outra bem mais longe. ${S.cutTotal?`Já cortamos ${S.cutTotal} e replantamos ${S.replanted||0}!`:'Ainda não precisamos cortar nenhuma.'}`;
+  if(/(estraga|apodrec|comida)/.test(t)&&isQ)return `Nossa comida estraga com o tempo, então todo dia alguém sai para colher frutas e caçar insetos fresquinhos. Agora temos ${fmt(r.frutas)} frutas, ${fmt(r.insetos)} insetos e ${fmt(r.refeicoes)} refeições.`;
   if(/(fazendo|trabalhando|ocupad)/.test(t))return s.task&&TASK[s.task]?`Agora estou ${TASK[s.task].v}. Já tive ${s.ok} acertos e ${s.err} erros, e aprendi com todos!`:'Estou descansando um pouquinho.';
   if(/(quantos slimes|quantos voces|quantos sao|quantos tem)/.test(t))return `Somos ${n} slimes na vila: ${S.slimes.slice(0,6).map(x=>x.name).join(', ')}${n>6?' e mais alguns':''}.`;
   if(/(estacao|que dia|que horas|hora|noite|frio|calor|inverno|verao|outono|primavera)/.test(t)&&!/(como|por que|porque)/.test(t))
@@ -1090,14 +1118,16 @@ function Engine(S){
   if(/(o que (voce )?(sabe|aprendeu)|me (conta|ensina) (algo|alguma)|curiosidade)/.test(t)){const f=pick(s.facts.filter(x=>x.src||/^Lição/.test(x.f))||[]);return f?`Uma coisa que eu aprendi: ${f.f.replace(/^Lição: /,'')}`:`Sei que ${pick(ENC[profOf(s)||'natureza'])[0].toLowerCase()+pick(ENC[profOf(s)||'natureza']).slice(1)}`}
   if(!isQ)return null;
   // procura no que a vila sabe (só fatos pesquisados, lições e saberes da floresta; nunca o que outros visitantes escreveram)
-  const q=words(text);if(!q.length)return null;
+  const qi=qInfo(text);ANS.qi=qi;const q=words(qi?qi.topic:text);if(!q.length)return null;
   let best=null,bs=0;
-  const consider=(f,who)=>{const w=new Set(words(f));let sc=0;for(const x of q)if(w.has(x)||[...w].some(y=>y.length>4&&(y.startsWith(x.slice(0,5))||x.startsWith(y.slice(0,5)))))sc++;if(sc>bs){bs=sc;best={f,who}}};
+  const consider=(f,who)=>{const w=new Set(words(f));let sc=0;for(const x of q)if(w.has(x)||(!qi&&[...w].some(y=>y.length>4&&(y.startsWith(x.slice(0,5))||x.startsWith(y.slice(0,5))))))sc++;if(qi&&sc===q.length&&norm(f).startsWith(norm(qi.topic).slice(0,12)))sc+=.5;if(sc>bs){bs=sc;best={f,who}}};
   for(const x of S.slimes)for(const f of x.facts)if((f.src||/^Lição/.test(f.f))&&safeText(f.f))consider(f.f.replace(/^Lição: /,''),x===s?null:x.name);
   for(const d of DK)for(const f of ENC[d])consider(f,null);
+  if(qi&&best&&(bs<q.length||(qi.k!=='oque'&&bs<2)))best=null;
   if(best&&bs>=Math.min(2,q.length))return best.who?`Hmm, ${best.who} me contou uma coisa sobre isso: ${best.f}`:`Eu sei! ${best.f}`;
   const tema=clean(text).replace(/[?!.]+$/,'').slice(0,80);
   if(S.queue.length<6&&safeText(tema)&&!S.queue.some(x=>x.tema===tema))S.queue.push({slime:s.id,tema});
+  ANS.unknown=1;
   return safeText(tema)?`Ainda não sei responder isso… Vou pesquisar e te conto aqui no chat quando descobrir!`:'Hmm, esse assunto não é para slimes. Vamos falar da floresta, da vila ou de como construir coisas?';
  }
  // ---- fala que evolui: nível de fala + personalidade, memória, pedidos de ajuda e humor ----
@@ -1126,6 +1156,7 @@ function Engine(S){
   const q0=S.queue.length;lastIdea=null;
   const g0=total(s),mult=has('biblioteca')?1.25:1;
   const fk=norm(author).slice(0,24),fr=S.friends[fk]||(S.friends[fk]={n:0});fr.n++;{const ks=Object.keys(S.friends);if(ks.length>300)delete S.friends[ks[0]]}
+  ANS.qi=null;ANS.unknown=0;
   let reply=rude?'Opa, vamos conversar com gentileza? Slimes ficam tristinhos com palavras feias.':safeText(text)?(teachIdea(s,author,text)||answer(s,text,author,fr)):'Hmm, esse assunto não é para slimes. Vamos falar da floresta, da vila ou de como construir coisas?';
   const hits=detect(text),ds=Object.keys(hits).sort((a,b)=>hits[b]-hits[a]);
   if(reply){if(ds.length)gain(s,ds[0],.5*mult);else gain(s,profOf(s)||pick(DK),.3)}
@@ -1147,7 +1178,8 @@ function Engine(S){
   const resumo=rude||!safeText(text)?`conversou com ${s.name}`:lastIdea?`ensinou ${s.name} a construir: ${lastIdea.toLowerCase()}`:S.queue.length>q0?`fez uma pergunta que ${s.name} vai pesquisar`:ds.length?(/\?\s*$/.test(text.trim())?`perguntou sobre ${dn}`:`ensinou sobre ${dn}`):`bateu um papo com ${s.name}`;
   pushChat(s,{r:'u',pub:1,a:author,t:resumo,g:g>0?`+${fmt(g)} de conhecimento`:''});
   log(`${author} conversou com ${s.name}.`);
-  return{reply,gain:g,resumo};
+  const qi=ANS.qi||qInfo(text);
+  return{reply,gain:g,resumo,unknown:!!ANS.unknown,topic:qi&&safeText(qi.topic)?qi.topic:null,qk:qi?qi.k:null};
  }
  function learnResearch(s,tema,out,why,priv){
   if(priv||out.title)tema=out.title||'o que perguntaram';

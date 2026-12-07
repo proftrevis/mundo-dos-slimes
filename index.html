@@ -888,13 +888,49 @@ async function sendFB(text,tipo){
  try{await b.commit()}catch(e){toast(String(e&&e.code).includes('permission')?'Calma! Espere uns segundinhos antes de mandar outra mensagem.':'Não consegui enviar agora. Tente de novo.');return false}
  const now=Date.now();
  if(tipo==='pesquisa'){MY.add({slime:s.id,r:'u',t:'Pesquisa: '+text.slice(0,80),at:now});MY.add({slime:s.id,r:'s',t:`Que legal! Vou pesquisar sobre “${text.slice(0,80)}” e conto o que descobri.`,at:now+1});}
- else{const clone=JSON.parse(JSON.stringify(S)),E2=Mu.Engine(clone),c=clone.slimes.find(x=>x.id===s.id);const r=E2.talk(c,autor,text);MY.add({slime:s.id,r:'u',t:text,at:now});MY.add({slime:s.id,r:'s',t:r.reply,g:r.gain>0?`+${fmt(r.gain)} de conhecimento, entra no mundo em poucos minutos`:'',at:now+1});V[s.id].say={t:r.reply,until:performance.now()+5000}}
+ else{const clone=JSON.parse(JSON.stringify(S)),E2=Mu.Engine(clone),c=clone.slimes.find(x=>x.id===s.id);const r=E2.talk(c,autor,text);if(r.unknown&&r.topic)r.reply=r.reply.replace(/Ainda não sei responder isso… Vou pesquisar e te conto aqui no chat quando descobrir!/,'Boa pergunta!');MY.add({slime:s.id,r:'u',t:text,at:now});MY.add({slime:s.id,r:'s',t:r.reply,g:r.gain>0?`+${fmt(r.gain)} de conhecimento, entra no mundo em poucos minutos`:'',at:now+1});V[s.id].say={t:r.reply,until:performance.now()+5000};renderChat();smartFollow(s,r,text)}
  renderChat();fast=Date.now()+10*60e3;schedule();return true;
 }
+// ---- respostas de verdade: quando o slime não sabe, ele lê a Wikipédia na hora (só o assunto da pergunta é buscado) ----
+const WBAD=/telenovela|filme|série|álbum|canção|single|banda|futebol|clube|desambiguação|episódio|jogo eletrônico|videogame|personagem|novela|reality|cantor|ator|atriz|anime|mangá/i;
+const LASTA={};
+async function wikiAnswer(topic,qk){
+ const api='https://pt.wikipedia.org/w/api.php?format=json&origin=*&';const get=async u=>{const r=await fetch(api+u);if(!r.ok)throw new Error('wiki');return r.json()};
+ const sr=await get('action=query&list=search&srlimit=4&srsearch='+encodeURIComponent(topic));
+ for(const hit of (sr.query&&sr.query.search)||[]){if(WBAD.test(hit.title)||WBAD.test((hit.snippet||'').replace(/<[^>]+>/g,'').slice(0,140)))continue;
+  const ex=await get('action=query&prop=extracts&exintro=1&explaintext=1&pageids='+hit.pageid);const pg=Object.values((ex.query&&ex.query.pages)||{})[0];if(!pg||!Mu.safeText(pg.title))continue;
+  const txt=(pg.extract||'').replace(/\s+/g,' ').replace(/\s*\([^)]{0,80}\)/g,'');if(WBAD.test(txt.slice(0,200)))continue;
+  const all=txt.split(/(?<=[.!?])\s+(?=[A-ZÀ-Ú])/).map(x=>x.trim()).filter(x=>x.length>=25&&x.length<=280&&!/[{}=]/.test(x)&&Mu.safeText(x));if(!all.length)continue;
+  const R={porque:/(porque|pois|devido|por causa|causad|resulta|graças|por isso)/i,como:/(funciona|formad|feit[oa]|produz|ocorre|acontece|através|utiliza|usa|transforma)/i,onde:/(localiza|fica|situad|encontrad|vive|habita|região|país|continente)/i,quando:/\b(1[0-9]{3}|20[0-9]{2}|século)\b/i,quanto:/\d/}[qk];
+  let pick1=R?all.findIndex(x=>R.test(x)):0;if(pick1<0)pick1=0;
+  const out=[all[pick1]];if(out[0].length<150&&all[pick1===0?1:0]&&pick1===0)out.push(all[1]);
+  return{title:pg.title,sents:all,used:new Set(out.map(x=>all.indexOf(x))),text:out.join(' ')};
+ }
+ return null;
+}
+function myUpdate(m,t){m.t=t;try{localStorage.setItem(MY.k,JSON.stringify(MY.load()))}catch(e){}renderChat()}
+async function smartFollow(s,r,text){
+ // continua a conversa sobre o último assunto ("conta mais")
+ if(!r.unknown||!r.topic)return;
+ const now=Date.now();MY.add({slime:s.id,r:'s',t:'Hmm… deixa eu dar uma olhadinha na grande biblioteca…',at:now+2});const m=MY.load()[MY.load().length-1];renderChat();
+ let a=null;try{a=await wikiAnswer(r.topic,r.qk)}catch(e){}
+ if(!a){myUpdate(m,`Procurei, procurei e não achei nada bom sobre “${r.topic}”. Pode me perguntar de outro jeito?`);return}
+ LASTA[s.id]=a;const tier=E.falaTier?E.falaTier(s):2;
+ const body=tier===0?(a.text.match(/^[^.!?]*[.!?]/)||[a.text])[0]:a.text;
+ const intro=pick2([`Fui ler sobre “${a.title}” e descobri:`,`Olha o que eu achei sobre “${a.title}”:`,`Achei na grande biblioteca, em “${a.title}”:`]);
+ myUpdate(m,`${intro} ${body}${a.sents.length>a.used.size?' Quer que eu conte mais?':''}`);V[s.id].say={t:body.slice(0,120),until:performance.now()+6000};
+}
+const pick2=a=>a[Math.floor(Math.random()*a.length)];
+function moreAbout(s,text){const a=LASTA[s.id];if(!a)return false;const t=text.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[?!.]/g,'').trim();
+ if(!/^(conta mais|me conta mais|e mais|mais|quero saber mais|continua|continue|sim|quero|pode contar|fala mais|me fala mais|e depois|e ai)$/.test(t))return false;
+ const now=Date.now();MY.add({slime:s.id,r:'u',t:text,at:now});const rest=a.sents.map((x,i)=>[x,i]).filter(([x,i])=>!a.used.has(i)).slice(0,2);
+ if(!rest.length){MY.add({slime:s.id,r:'s',t:`Isso é tudo o que eu li sobre “${a.title}”! Me pergunta outra coisa?`,at:now+1});delete LASTA[s.id]}
+ else{for(const [,i] of rest)a.used.add(i);MY.add({slime:s.id,r:'s',t:rest.map(x=>x[0]).join(' ')+(a.sents.length>a.used.size?' Quer mais?':' E foi isso que eu aprendi!'),at:now+1})}
+ renderChat();return true}
 const autorNick=()=>(nickEl.value.trim()||'Você').replace(/[<>@]/g,'').slice(0,24);
-function mineTalk(v){const s=sel(),now=Date.now();MY.add({slime:s.id,r:'u',t:v,at:now});const r=E.talk(s,autorNick(),v);MY.add({slime:s.id,r:'s',t:r.reply,g:r.gain>0?`+${fmt(r.gain)} de conhecimento`:'',at:now+1});V[s.id].say={t:r.reply,until:performance.now()+5000};saveMine();renderChat();if(S.queue.length)setTimeout(()=>mineResearch(),1500)}
+function mineTalk(v){const s=sel(),now=Date.now();if(moreAbout(s,v))return;MY.add({slime:s.id,r:'u',t:v,at:now});const r=E.talk(s,autorNick(),v);if(r.unknown&&r.topic){r.reply=r.reply.replace(/Ainda não sei responder isso… Vou pesquisar e te conto aqui no chat quando descobrir!/,'Boa pergunta!');S.queue=S.queue.filter(q=>q.tema!==v.replace(/[?!.]+$/,'').slice(0,80))}MY.add({slime:s.id,r:'s',t:r.reply,g:r.gain>0?`+${fmt(r.gain)} de conhecimento`:'',at:now+1});V[s.id].say={t:r.reply,until:performance.now()+5000};saveMine();renderChat();smartFollow(s,r,v);if(S.queue.length)setTimeout(()=>mineResearch(),1500)}
 async function mineAsk(v){const s=sel(),now=Date.now();MY.add({slime:s.id,r:'u',t:'Pesquisa: '+v,at:now});MY.add({slime:s.id,r:'s',t:`Vou pesquisar sobre “${v}”! Um instante…`,at:now+1});renderChat();const x=await mineResearch(s,v,v,null,'porque você pediu');if(!x)toast(`${s.name} ainda está terminando outra pesquisa. Tente daqui a pouco.`)}
-$('#f').onsubmit=async e=>{e.preventDefault();const v=$('#msg').value.trim();if(!v||!S)return;$('#msg').value='';if(MINE)mineTalk(v);else if(FB.on)await sendFB(v,'conversa');else openIssue(`Mensagem para ${sel().name}`,v,'conversa')};
+$('#f').onsubmit=async e=>{e.preventDefault();const v=$('#msg').value.trim();if(!v||!S)return;$('#msg').value='';if(!MINE&&moreAbout(sel(),v))return;if(MINE)mineTalk(v);else if(FB.on)await sendFB(v,'conversa');else openIssue(`Mensagem para ${sel().name}`,v,'conversa')};
 $('#research').onclick=async()=>{const v=$('#topic').value.trim();if(!v){toast('Escreva um tema para pesquisar.');return}$('#topic').value='';if(MINE)await mineAsk(v.slice(0,80));else if(FB.on)await sendFB(v,'pesquisa');else openIssue(`Pesquisa para ${sel().name}`,v,'pesquisa')};
 initFirebase();
 setInterval(()=>{if(S)renderStats()},30000);
