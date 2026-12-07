@@ -277,7 +277,7 @@ async function mineResearch(s,tema,wq,d,why){
   const r=E.learnResearch(s,tema,out,why);saveMine();renderAll();return{r,s,out};
  }finally{mineBusy=false}
 }
-window._mundo={get S(){return S},get cam(){return cam},villagePos:(v,i)=>villagePos(v,i)};
+window._mundo={get S(){return S},get cam(){return cam},villagePos:(v,i)=>villagePos(v,i),renderChat:()=>renderChat(),get MY(){return MY},sel:()=>sel()};
 function mineTick(){
  if(!S)return;E.run(Math.max(1,Math.min(3000,Math.round((Date.now()-(S.last||Date.now()))/12000))));S.last=Date.now();
  if(S.steps%150===0||S.queue.length&&S.steps%10===0)mineResearch();
@@ -775,7 +775,7 @@ function renderStats(){
 function renderChips(){$('#chips').innerHTML=S.slimes.map(s=>`<button class="chip" data-id="${s.id}" aria-pressed="${s.id===selId}"><i style="background:hsl(${s.hue} 75% 58%)"></i>${esc(s.name)} <small>nv ${level(s)}</small></button>`).join('')}
 function renderChat(){
  const s=sel();$('#wname').textContent=s.name;$('#wprof').textContent=`Nível ${level(s)} · ${profName(s)} · ${fmt(total(s))} de conhecimento`;
- const el=$('#chat');const list=s.chat.concat(MY.of(s.id)).map((m,i)=>[m,i]).sort((a,b)=>((a[0].at||0)-(b[0].at||0))||a[1]-b[1]).map(x=>x[0]);
+ const el=$('#chat');const list=s.chat.map(m=>[m,SEEN.of(s.id,m)]).concat(MY.of(s.id).map(m=>[m,m.at||0])).map((x,i)=>[x[0],x[1],i]).sort((a,b)=>(a[1]-b[1])||a[2]-b[2]).map(x=>x[0]);SEEN.save(s.id);
  el.innerHTML=list.map(m=>m.pub&&MINE?'':m.pub?`<div class="msg pub"><b>${esc(m.a||'Visitante')}</b> ${esc(m.t)}${m.g?` <small>${esc(m.g)}</small>`:''}</div>`:m.r==='u'&&!m.me?'':`<div class="msg ${m.r}${m.me&&!MINE?' pend':''}">${esc(m.t).replace(/\n/g,'<br>')}${m.g?`<small>${esc(m.g)}</small>`:''}</div>`).join('');el.scrollTop=el.scrollHeight;
 }
 function renderSlime(){
@@ -862,6 +862,12 @@ function openIssue(title,text,tipo){
 /* ---------- conversa instantânea (Firebase) ---------- */
 const FB={on:false,db:null,uid:null,f:null};
 // A conversa completa de cada visitante fica só no aparelho dele. No mundo público aparece só o nome e um resumo.
+// Ordena o chat pelo relógio deste aparelho: cada fala do mundo usa a hora em que este aparelho a viu pela primeira vez,
+// assim a resposta nunca aparece acima da pergunta, mesmo se o relógio do aparelho e o do servidor forem diferentes.
+const SEEN={k:MINE?'slimes-chat-visto-minha':'slimes-chat-visto',m:null,dirty:0,
+ load(){if(!this.m){try{this.m=JSON.parse(localStorage.getItem(this.k)||'{}')}catch(e){this.m={}}}return this.m},
+ of(id,msg){const m=this.load(),key=id+'|'+(msg.at||0)+'|'+String(msg.t||'').slice(0,40);if(m[key]==null){const now=Date.now(),first=!m['_'+id];m[key]=first?Math.min(msg.at||0,now):now+3;this.dirty=1}return m[key]},
+ save(id){const m=this.load();if(!m['_'+id]){m['_'+id]=1;this.dirty=1}if(!this.dirty)return;const ks=Object.keys(m).filter(k=>k[0]!=='_');if(ks.length>1500)ks.sort((a,b)=>m[a]-m[b]).slice(0,ks.length-1500).forEach(k=>delete m[k]);this.dirty=0;try{localStorage.setItem(this.k,JSON.stringify(m))}catch(e){}}};
 const MY={k:MINE?'slimes-conversa-minha':'slimes-conversa',all:null,
  load(){if(!this.all){try{this.all=JSON.parse(localStorage.getItem(this.k)||'[]')}catch(e){this.all=[]}}return this.all},
  of(id){return this.load().filter(m=>m.slime===id)},
