@@ -49,7 +49,7 @@ async function aiChronicle(){
  if(!okTxt(r,320))return;S.chron=S.chron||[];S.chron.unshift({d:dia,t:r});if(S.chron.length>30)S.chron.length=30;console.log('Crônica:',r);
 }
 async function research(s,tema,wikiQ,d,why,priv){
- let out=null;try{out=await M.wikiSearch(wikiQ||tema,s,d,{headers:{'User-Agent':UA}})}catch(e){console.log('Wikipédia indisponível:',e.message)}
+ let out=null;try{out=await M.wikiSearch(wikiQ||tema,s,d,{headers:{'User-Agent':UA},seen:new Set(S.slimes.flatMap(x=>x.facts.map(f=>f.f)))})}catch(e){console.log('Wikipédia indisponível:',e.message)}
  if(out&&out.cands&&!priv)out=await aiPick(tema,out);
  if(!out)out=E.localResearch(s,tema);
  return E.learnResearch(s,tema,out,why,priv);

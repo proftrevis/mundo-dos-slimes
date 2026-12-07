@@ -39,7 +39,7 @@ const B={
  escola:{n:'Escola',tech:'escrita',req:{ciencia:60},max:1,cost:{madeira:80,pedra:60,tijolos:40},d:'Slimes novos nascem sabendo o dobro.'},
  mercado:{n:'Mercado',req:{construcao:80},max:1,cost:{madeira:100,tijolos:80},d:'Troca o que sobra pelo que falta.'},
  observatorio:{n:'Observatório',tech:'astronomia',req:{ciencia:120},max:1,cost:{pedra:150,tijolos:100},d:'Estudam o céu: todos aprendem 15% mais.'},
- ponte:{n:'Ponte',req:{construcao:120},max:1,cost:{madeira:200,pedra:100},d:'Liga as margens: a vila encontra espaço novo mais rápido.'},
+ ponte:{n:'Ponte',req:{construcao:120},max:0,cost:{madeira:200,pedra:100},d:'Liga as margens: a vila encontra espaço novo mais rápido.'},
  farol:{n:'Farol',req:{defesa:80},max:1,cost:{pedra:200,tijolos:120},d:'Luz forte à noite: os bichos quase não chegam perto.'},
  estabulo:{n:'Oficina de carroças',tech:'roda',req:{carpintaria:40},max:1,cost:{madeira:60},kw:'carroca carrocas carreta',d:'Carroças levam madeira e pedra mais rápido.'},
  estaleiro:{n:'Estaleiro',tech:'barco',req:{agua:60},max:1,cost:{madeira:120},kw:'barco barcos barquinho canoa jangada navio',d:'Barquinhos navegam pelo rio e pescam algas para a cozinha.'},
@@ -51,6 +51,7 @@ const B={
  antena:{n:'Torre de comunicação',tech:'internet',req:{ciencia:600},max:1,cost:{pedra:500,tijolos:500,ferramentas:100},d:'Liga as vilas: ideias viajam na hora.'},
  foguete:{n:'Plataforma de foguetes',tech:'foguete',req:{ciencia:900},max:1,cost:{pedra:1500,tijolos:1500,ferramentas:300},d:'De vez em quando um foguete sobe ao céu!'},
  custom:{n:'Construção inventada',req:{},max:0,cost:{},d:''},
+ obra:{n:'Grande obra',req:{},max:0,cost:{},d:'Obras enormes que a vila decide construir juntos com a sobra de recursos.'},
  design:{n:'Invenção dos slimes',req:{},max:0,cost:{},d:'Modelos de máquinas que os slimes desenharam sozinhos e que evoluem com o tempo.'},
  praca:{n:'Praça',req:{arte:30},cost:{pedra:25},d:'Mais bem-estar para todo mundo.'}
 };
@@ -173,8 +174,8 @@ const ry=x=>9+Math.round(Math.sin(x*.15)*2+Math.sin(x*.05+2)*3);
 const fmt=n=>n>=100?Math.floor(n).toString():n>=10?n.toFixed(0):n.toFixed(1).replace('.0','');
 const total=s=>DK.reduce((a,d)=>a+(s.k[d]||0),0);
 const level=s=>Math.floor(Math.sqrt(total(s)/4))+1;
-function profOf(s){let best=null,bv=9.999;for(const d of DK)if((s.k[d]||0)>bv){bv=s.k[d];best=d}return best}
-function profName(s){const d=profOf(s);if(!d)return'Explorador curioso';const v=s.k[d],p=DOMS[d].p;return v<30?'Aprendiz de '+p:v<80?p:'Mestre '+p}
+function profOf(s){if(s.profD)return s.profD;if(s.aprD)return s.aprD;let best=null,bv=9.999;for(const d of DK)if((s.k[d]||0)>bv){bv=s.k[d];best=d}return best}
+function profName(s){if(s.profN){const v=s.k[s.profD]||0;return (v<30?'Aprendiz de ':v<80?'':'Mestre ')+s.profN}if(s.apr&&s.aprN)return 'Aprendiz de '+s.aprN;const d=profOf(s);if(!d)return'Explorador curioso';const v=s.k[d],p=DOMS[d].p;return v<30?'Aprendiz de '+p:v<80?p:'Mestre '+p}
 function detect(text){const t=' '+norm(text)+' ';const hits={};for(const d of DK)for(const w of DOMS[d].kws)if(t.includes(w))hits[d]=(hits[d]||0)+1;return hits}
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 // --- segurança: limpa dados pessoais e palavrões, e barra temas impróprios ---
@@ -208,13 +209,16 @@ async function wikiSearch(q,s,d,opt){
  opt=opt||{};const M={safeText,words,DOMS,DK,detect,profOf};
  const api='https://pt.wikipedia.org/w/api.php?format=json&origin=*&';
  const get=async u=>{const r=await fetch(api+u,opt.headers?{headers:opt.headers}:{});if(!r.ok)throw new Error('wiki '+r.status);return r.json()};
- const sr=await get('action=query&list=search&srlimit=3&srsearch='+encodeURIComponent(q));
- const known=new Set(s.facts.map(f=>f.f));
+ const sr=await get('action=query&list=search&srlimit=5&srsearch='+encodeURIComponent(q));
+ const known=new Set(s.facts.map(f=>f.f));if(opt.seen)for(const x of opt.seen)known.add(x);
+ const BAD=/telenovela|filme|série|serie de televisão|álbum|canção|single|banda|futebol|clube|desambiguação|episódio|jogo eletrônico|videogame|personagem|novela|reality|cantor|ator|atriz|anime|mangá/i;
  for(const hit of (sr.query&&sr.query.search)||[]){
+  if(BAD.test(hit.title)||BAD.test((hit.snippet||'').replace(/<[^>]+>/g,'').slice(0,120)))continue;
   const ex=await get('action=query&prop=extracts&exintro=1&explaintext=1&pageids='+hit.pageid);
   const pg=Object.values((ex.query&&ex.query.pages)||{})[0];if(!pg)continue;
   const txt=(pg.extract||'').replace(/\s+/g,' ');
   if(!M.safeText(pg.title))continue;
+  if(BAD.test(txt.slice(0,200)))continue;
   const all=txt.split(/(?<=[.!?])\s+(?=[A-ZÀ-Ú])/).map(x=>x.trim()).filter(x=>x.length>=40&&x.length<=230&&!/[{}=]/.test(x));
   if(!all.length||all.filter(x=>!M.safeText(x)).length>all.length*.25)continue;
   const qw=new Set(M.words(q+' '+(d?M.DOMS[d].kw:'')));
@@ -232,7 +236,7 @@ async function wikiSearch(q,s,d,opt){
 
 function Engine(S){
  S.disc=S.disc||{};S.inv=S.inv||[];S.lib=S.lib||{};S.memorial=S.memorial||[];S.villages=S.villages||[];S.history=S.history||[];S.culture=S.culture||{songs:[],legends:[],fest:null};if(S.pol===undefined)S.pol=0;if(S.era===undefined)S.era=0;
- S.lang=S.lang||{games:0,wins:0,invented:0,dict:{},agreed:{},hist:[],first:null,grammar:0,fav:null};for(const x of S.slimes)if(x.fala===undefined)x.fala=Math.min(40,8+level(x)*1.2);S.designs=S.designs||[];S.evo=S.evo||{hist:[],tries:0,wins:0};S.ideas=S.ideas||[];S.paths=S.paths||[];S.friends=S.friends||{};S.taught=S.taught||{};
+ S.lang=S.lang||{games:0,wins:0,invented:0,dict:{},agreed:{},hist:[],first:null,grammar:0,fav:null};if(!S.profV1){S.profV1=1;S._needProf=1}for(const x of S.slimes)if(x.fala===undefined)x.fala=Math.min(40,8+level(x)*1.2);S.designs=S.designs||[];S.evo=S.evo||{hist:[],tries:0,wins:0};S.ideas=S.ideas||[];S.paths=S.paths||[];S.friends=S.friends||{};S.taught=S.taught||{};
  S.queue=S.queue||[];for(const x of S.slimes){const cap=Math.round(total(x)+40+S.slimes.length*3);if(!x.nextSplit||x.nextSplit>cap)x.nextSplit=cap}
  S.queue=S.queue||[];if(S.seasonIdx===undefined)S.seasonIdx=clock(S.steps).si;
  for(const x of S.slimes){x.facts=x.facts.filter(f=>safeText(f.f));x.chat=x.chat.filter(m=>m.r==='u'||safeText(m.t))}
@@ -260,7 +264,7 @@ function Engine(S){
   if(n>.56||hv<.05)return treeAt(x,y);
   return{t:'G',fl:hv<.1,rk:y>-9&&y<-5&&hv>.92};
  }
- function T(x,y){const key=x+','+y;let t=tcache.get(key);if(!t){t=plantedSet.has(key)?treeAt(x,y):baseTerrain(x,y);tcache.set(key,t)}return t}
+ function T(x,y){const key=x+','+y;let t=tcache.get(key);if(!t){t=plantedSet.has(key)?treeAt(x,y):baseTerrain(x,y);if(t.t==='T'&&S.villages&&S.villages.length&&inZone(x,y))t={t:'G'};tcache.set(key,t)}return t}
  const isWet=t=>t.t==='W'||t.t==='F';
  const pathSet=new Set((S.paths||[]).map(p=>p[0]+','+p[1]));
  function indexB(){bAt.clear();for(const b of S.buildings)bAt.set(b.x+','+b.y,b)}
@@ -268,6 +272,7 @@ function Engine(S){
  function countTrees(){fruitTrees=0;treeCount=0;const b=S.bounds;for(let y=b.y0+1;y<b.y1;y++)for(let x=b.x0+1;x<b.x1;x++){const t=T(x,y);if(t.t==='T'){treeCount++;if(t.kind==='fruta')fruitTrees++}}}
  indexB();countTrees();
  function buildable(x,y){
+  if(S.villages.length&&inZone(x,y))return false;
   if(!inB(x,y)||T(x,y).t!=='G'||pathSet.has(x+','+y))return false;
   for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const t=T(x+dx,y+dy);if(isWet(t)||t.t==='C')return false;if(bAt.has((x+dx)+','+(y+dy)))return false}
   return true;
@@ -287,8 +292,7 @@ function Engine(S){
   const pn0=profName(s),l0=level(s);
   if(has('observatorio'))pts*=1.15;pts*=learnMult()*gLearn(s,d)*(1+dBonus('comunicacao')*.5);
   s.k[d]=Math.round(((s.k[d]||0)+pts)*100)/100;
-  if(profName(s)!==pn0)log(`${s.name} agora é ${profName(s)}!`);
-  if(level(s)>l0)log(`${s.name} chegou ao nível ${level(s)}.`);
+  if(level(s)>l0&&level(s)%10===0)log(`${s.name} chegou ao nível ${level(s)}.`);
   if(total(s)>=s.nextSplit&&S.slimes.length<MAXS&&(S.steps||0)-(S.lastSplit??-1e9)>=4*S.slimes.length){S.lastSplit=S.steps||0;split(s)}
  }
  function split(s){
@@ -332,7 +336,7 @@ function Engine(S){
   if(S.event&&S.event.k==='poluicao')return false;const b=S.bounds;if(treeCount>(b.x1-b.x0-1)*(b.y1-b.y0-1)*.3)return false;
   for(let i=0;i<60;i++){
    const x=b.x0+1+Math.floor(Math.random()*(b.x1-b.x0-1)),y=b.y0+1+Math.floor(Math.random()*(b.y1-b.y0-1));
-   if(T(x,y).t!=='G'||Math.hypot(x,y-1)<5)continue;
+   if(T(x,y).t!=='G'||Math.hypot(x,y-1)<5||inZone(x,y))continue;
    if(S.buildings.some(bb=>Math.abs(bb.x-x)<=2&&Math.abs(bb.y-y)<=2))continue;
    let tr=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++)if(T(x+dx,y+dy).t==='T')tr++;
    if(tr<2)continue;
@@ -341,14 +345,15 @@ function Engine(S){
   return false;
  }
  function checkExpand(){
-  const n=S.slimes.length,b=S.bounds,w=b.x1-b.x0,h=b.y1-b.y0;
+  const n=S.slimes.length,b=S.bounds,cL=S.vedgeL??b.x0,cR=S.vedgeR??b.x1,w=cR-cL,h=b.y1-b.y0;
+  const gx=(l,r)=>{if(S.vedgeL!==undefined){S.vedgeL-=l;for(const v of S.villages)if(v.zone&&(v.side||1)<0){v.zone.x0-=l;v.zone.x1-=l}}if(S.vedgeR!==undefined){S.vedgeR+=r;for(const v of S.villages)if(v.zone&&(v.side||1)>0){v.zone.x0+=r;v.zone.x1+=r}}b.x0-=l;b.x1+=r;if(S.villages.length)tcache.clear()};
   // o mundo se alarga para os lados conforme a população cresce (e um pouco para cima e para baixo)
   const tw=Math.min(240,30+Math.round(n*.9)),th=Math.min(120,26+Math.round(n*.5));
   let grew=false;
-  if(w<tw){b.x0-=2;b.x1+=2;grew=true}
+  if(w<tw){gx(2,2);grew=true}
   if(h<th&&S.steps%9===0){b.y0-=1;b.y1+=1;grew=true}
   const want=has('ponte')?8+n*1.3:4+n;
-  if(!grew&&freeSpots(want)<want&&w<240){b.x0-=3;b.x1+=3;b.y0-=1;b.y1+=1;grew=true}
+  if(!grew&&freeSpots(want)<want&&w<240){gx(3,3);b.y0-=1;b.y1+=1;grew=true}
   if(grew){countTrees();if(!S.lastGrowLog||S.steps-S.lastGrowLog>150){S.lastGrowLog=S.steps;log('O mundo cresceu! Novas áreas de floresta foram descobertas nas laterais.')}}
  }
  function needs(){
@@ -366,6 +371,7 @@ function Engine(S){
  }
  function chooseDomain(s,nd){
   if(s.focus&&s.focus.n>0){s.focus.n--;if(!s.focus.n)delete s.focus;return s.focus?s.focus.d:chooseDomain(s,nd)}
+  if(s.profD&&Math.random()<.7)return s.profD;if(s.aprD&&Math.random()<.7)return s.aprD;
   const sc=brainScores(s,nd),gg=genes(s);let tot=0;const ws=DK.map(d=>{const w=Math.exp(Math.max(-20,Math.min(20,sc[d])))*Math.pow(s.w[d]||1,.3)*(gg.gd[d]||1);tot+=w;return w});
   let x=Math.random()*tot;for(let i=0;i<DK.length;i++){x-=ws[i];if(x<=0)return DK[i]}return DK[0];
  }
@@ -381,18 +387,18 @@ function Engine(S){
  function doTask(s,nd,last){
   const d=chooseDomain(s,nd);s.w[d]=s.w[d]||1;
   if(last){const sp=spotFor(s,TASK[d].spot);s.x=Math.round(sp.x*100)/100;s.y=Math.round(sp.y*100)/100;s.task=d}
-  const sk=s.k[d]||0,gd=genes(s).dil,r=(1+sk/40)*techMult(d)*Math.sqrt(gd)*(1+dBonus('transporte')*.5)*(d==='natureza'?1+dBonus('cultivo'):1),mult=has('biblioteca')?1.25:1;
+  const sk=s.k[d]||0,gd=genes(s).dil,r=(1+3*sk/(sk+400))*techMult(d)*Math.sqrt(gd)*(1+dBonus('transporte')*.5)*(d==='natureza'?1+dBonus('cultivo'):1),mult=has('biblioteca')?1.25:1;
   if(d==='culinaria'&&S.res.frutas<1&&S.res.insetos<1){s.w[d]=Math.max(.2,s.w[d]-.3);return}
   let p=.3+.62*sk/(sk+25)+Math.min(.08,(S.res.ferramentas||0)*.004)-((S.res.frutas+S.res.refeicoes+S.res.insetos)<=.01?.12:0);
   if(d==='saude'||d==='ciencia'||d==='arte')p+=.05;p+=(gd-1)*.12;
   if(Math.random()<p){
    let txt='';const hz=has('horta')?1.3:1;
-   if(d==='natureza'){const v=2.5*r*hz;add('frutas',v);add('mudas',.3);txt=`+${fmt(v)} frutas`}
+   if(d==='natureza'){const v=2.4*Math.min(1.7,Math.pow(r,.25))*hz;add('frutas',v);add('mudas',.3);txt=`+${fmt(v)} frutas`}
    else if(d==='construcao'){const v=1.2*r;add('tijolos',v);txt=`+${fmt(v)} tijolos`}
    else if(d==='carpintaria'){if(has('oficina')&&S.res.madeira>=4&&Math.random()<.4){S.res.madeira-=3;add('ferramentas',1);txt='fiz uma ferramenta!'}else{const v=2*r;add('madeira',v);txt=`+${fmt(v)} madeira`}}
    else if(d==='pedra'){const v=1.6*r;add('pedra',v);txt=`+${fmt(v)} pedras`}
-   else if(d==='culinaria'){const fr=S.res.frutas>=1,f=Math.min(fr?S.res.frutas:S.res.insetos,2);if(fr)S.res.frutas-=f;else S.res.insetos-=f;const v=f*(has('cozinha')?2:1.3)*(has('moinho')?1.5:1)*Math.min(2,r);add('refeicoes',v);txt=fr?`+${fmt(v)} refeições`:`espetinho de inseto! +${fmt(v)} refeições`}
-   else if(d==='ciencia'){const o=S.slimes.filter(x=>x!==s);if(o.length){const t=pick(o);gain(t,profOf(t)||'ciencia',.35*mult*genes(s).soc);txt=`ensinei algo a ${t.name}!`}else{gain(s,'ciencia',.2);txt='descobri algo!'}}
+   else if(d==='culinaria'){const fr=S.res.frutas>=1,f=Math.min(fr?S.res.frutas:S.res.insetos,2);if(fr)S.res.frutas-=f;else S.res.insetos-=f;const v=f*(has('cozinha')?1.6:1.2)*(has('moinho')?1.2:1)*Math.min(1.4,Math.sqrt(r));add('refeicoes',v);txt=fr?`+${fmt(v)} refeições`:`espetinho de inseto! +${fmt(v)} refeições`}
+   else if(d==='ciencia'){const o=S.slimes.filter(x=>x!==s);if(o.length){const t=pick(o);for(let q=0;q<(s.prof==='professor'?3:1);q++)gain(q?pick(o):t,profOf(t)||'ciencia',.35*mult*genes(s).soc);txt=`ensinei algo a ${t.name}!`}else{gain(s,'ciencia',.2);txt='descobri algo!'}}
    else if(d==='arte'){const v=.7*r*(has('atelie')?2:1);add('arte',v);txt=`+${fmt(v)} arte`}
    else if(d==='saude'){if(has('enfermaria')&&S.res.ervas>=2&&Math.random()<.5){S.res.ervas-=2;add('remedios',1);txt='fiz um remédio!'}else{const v=1.3*r;add('ervas',v);txt=`+${fmt(v)} ervas`}}
    else if(d==='defesa'){const v=1*r;S.alerta=Math.min(30,S.alerta+v);if(S.pred){S.pred.hp-=.5;txt='ajudei a espantar o bicho!'}else txt='ronda feita, tudo seguro'}
@@ -403,7 +409,7 @@ function Engine(S){
    const f=pick(TASK[d].f);
    s.err++;s.w[d]=Math.max(.2,s.w[d]-.2);s.lastFail=d;brainLearn(s,d,false,nd);gain(s,d,.25*mult);
    if(last)s.say='Ops… '+f[0]+'.';
-   if(Math.random()<.5&&addFact(s,d,'Lição: '+f[1]))log(`${s.name} errou (“${f[0]}”) e aprendeu: ${f[1]}`);
+   if(Math.random()<.5&&addFact(s,d,'Lição: '+f[1])&&(S.slimes.length<25||Math.random()<.12))log(`${s.name} errou (“${f[0]}”) e aprendeu: ${f[1]}`);
   }
   for(const k in s.w)s.w[k]=Math.round(s.w[k]*100)/100;
  }
@@ -438,12 +444,12 @@ function Engine(S){
    const v=K.food*(1+Math.min(1,sk/80));add('insetos',v);
    s.ok++;s.caught=(s.caught||0)+1;gain(s,'natureza',.12*mult);
    if(last)s.say=`Peguei um ${K.n}! +${fmt(v)} de comida`;
-   if(s.caught===1||s.caught%15===0)log(s.caught===1?`${s.name} caçou o primeiro inseto: um ${K.n}!`:`${s.name} já caçou ${s.caught} insetos.`);
+   if(s.caught===1||s.caught%100===0)log(s.caught===1?`${s.name} caçou o primeiro inseto: um ${K.n}!`:`${s.name} já caçou ${s.caught} insetos.`);
   }else{
    bug.x=Math.round((bug.x+Math.random()*2-1)*100)/100;bug.y=Math.round((bug.y+Math.random()*2-1)*100)/100;
    s.err++;gain(s,'natureza',.2*mult);
    if(last)s.say='Ops… '+K.f[0]+'.';
-   if(Math.random()<.5&&addFact(s,'natureza','Lição: '+K.f[1]))log(`${s.name} errou (“${K.f[0]}”) e aprendeu: ${K.f[1]}`);
+   if(Math.random()<.5&&addFact(s,'natureza','Lição: '+K.f[1])&&(S.slimes.length<25||Math.random()<.12))log(`${s.name} errou (“${K.f[0]}”) e aprendeu: ${K.f[1]}`);
   }
   return true;
  }
@@ -476,7 +482,7 @@ function Engine(S){
    const p=Math.max(.08,Math.min(.9,.15+.6*sk/(sk+20)+(cer?.06+.03*Math.min(3,cer):0)+(fog?.1:0)+(torre?.05:0)+S.alerta*.004-K.str*.01));
    if(last){s.x=Math.round((P.x+(Math.random()*2-1))*100)/100;s.y=Math.round((P.y+(Math.random()*1.4-.7))*100)/100;s.task='defesa'}
    if(Math.random()<p){P.hp-=1+sk/25;gain(s,'defesa',.25*mult);s.ok++;if(last)s.say=pick(['Xô, xô! Vai embora!','Fiquem atrás de mim!','Aqui não, bicho!'])}
-   else{gain(s,'defesa',.35*mult);s.err++;if(last)s.say='Ops… '+K.f[0]+'.';if(Math.random()<.5&&addFact(s,'defesa','Lição: '+K.f[1]))log(`${s.name} errou (“${K.f[0]}”) e aprendeu: ${K.f[1]}`)}
+   else{gain(s,'defesa',.35*mult);s.err++;if(last)s.say='Ops… '+K.f[0]+'.';if(Math.random()<.5&&addFact(s,'defesa','Lição: '+K.f[1])&&(S.slimes.length<25||Math.random()<.12))log(`${s.name} errou (“${K.f[0]}”) e aprendeu: ${K.f[1]}`)}
    if(P.hp<=0){
     for(const x of defs)gain(x,'defesa',.6*mult);
     log(`${defs.map(x=>x.name).slice(0,3).join(', ')}${defs.length>3?' e outros':''} espantaram ${K.art} ${K.n}! ${K.ele} voltou para o fundo da floresta.`);
@@ -496,7 +502,7 @@ function Engine(S){
   S.pred=null;return defs;
  }
  function upgrade(){
-  const cand=S.buildings.filter(b=>B[b.type]&&!B[b.type].home&&b.type!=='custom'&&(b.nv||1)<5);if(!cand.length)return;
+  const cand=S.buildings.filter(b=>B[b.type]&&!B[b.type].home&&b.type!=='custom'&&b.type!=='obra'&&b.type!=='design'&&(b.nv||1)<5);if(!cand.length)return;
   const b=pick(cand),T0=B[b.type],nv=b.nv||1,cost={};for(const[r,v]of Object.entries(T0.cost))cost[r]=Math.round(v*Math.pow(2,nv)*1.5);
   if(!canAfford(cost))return;
   const s=S.slimes.find(x=>Object.entries(T0.req).every(([d,v])=>(x.k[d]||0)>=v*(1+nv*.6)));if(!s)return;
@@ -591,8 +597,8 @@ function Engine(S){
  }
  const TM={natureza:['coleta','agricultura','irrigacao','moinho_agua','cidade_verde'],construcao:['tijolo','engenharia'],culinaria:['fogo','ceramica'],saude:['ervas_med','saneamento','vacinas'],arte:['musica'],agua:['barco','moinho_agua'],carpintaria:['roda','motor'],pedra:['roda','metalurgia'],ciencia:['escrita','imprensa','computador'],defesa:['fogo','metalurgia']};
  function techMult(d){let m=1;for(const id of TM[d]||[])if(known(id))m+=.15;m*=eventMult(d);return m}
- function techAll(){let m=1;for(const id of ['ferramentas','metalurgia','robos','eletricidade'])if(known(id))m+=.05;m+=.25*Math.log2(1+(S.invN||0));return m}
- const learnMult=()=>1+['escrita','imprensa','computador','internet'].filter(known).length*.08;
+ function techAll(){let m=1;for(const id of ['ferramentas','metalurgia','robos','eletricidade'])if(known(id))m+=.05;m+=.25*Math.log2(1+(S.invN||0))+obraEf('trabalho')*.1;return m}
+ const learnMult=()=>1+['escrita','imprensa','computador','internet'].filter(known).length*.08+obraEf('saber')*.1;
  function eventMult(d){
   const e=S.event&&EVENTS[S.event.k]?S.event.k:null;if(!e)return 1;const m=eventRaw(e,d);return S.event.soft?1-(1-m)*.3:m;
  }
@@ -611,7 +617,7 @@ function Engine(S){
   const n=S.slimes.length;let base=n*.05;for(const s of S.slimes)base+=(s.k.ciencia||0)/500;
   for(const v of S.villages)base+=v.pop*.02;
   const m=1+.2*has('biblioteca')+.2*has('observatorio')+.2*known('escrita')+.3*known('imprensa')+.5*known('computador')+.5*has('antena')+.05*S.villages.length+(S.event&&S.event.k==='apagao'?-.3:0);
-  return base*m*(1+dBonus('energia'));
+  return base*m*(1+dBonus('energia'))*(1+Math.min(.6,roleN('pesquisa')*.06)+obraEf('pesquisa')*.3);
  }
  function research(){
   if(!S.cur||(S.cur!=='inv'&&known(S.cur)))S.cur=pickTarget();
@@ -638,9 +644,10 @@ function Engine(S){
  }
  function checkEra(){const e=calcEra();if(e>(S.era||0)){S.era=e;log(`${eraIcon(e)} A vila entrou na ${eraName(e)}!`);hist(`Começou a ${eraName(e)}.`);festival(`Festa da ${eraName(e)}`)}}
  // ---- gerações ----
- const lifeOf=s=>Math.round((s.life||DAYSTEPS*120)*(1+.1*has('enfermaria')+.1*known('saneamento')+.2*known('vacinas')));
+ const lifeOf=s=>Math.round((s.life||DAYSTEPS*120)*(1+.1*has('enfermaria')+.1*known('saneamento')+.2*known('vacinas')+.1*obraEf('vida')));
  const ageDays=s=>Math.max(0,Math.floor(((S.steps||0)-(s.bornStep||0))/DAYSTEPS));
  function retire(s){
+  succession(s);
   for(const d of DK)if(s.k[d])S.lib[d]=Math.round(((S.lib[d]||0)+s.k[d]*.5)*10)/10;
   const h=home(s);if(h){h.owner=0;h.free=1}
   S.slimes=S.slimes.filter(x=>x!==s);
@@ -656,7 +663,7 @@ function Engine(S){
  function colonies(){
   for(const v of S.villages){if(Math.random()<.08&&v.pop<30+5*(S.era||0))v.pop++}
   if(S.steps%300===0)for(const v of S.villages){
-   const c=CULT.find(x=>x[0]===v.cult)||CULT[0],amt=Math.round(v.pop*12);
+   const c=CULT.find(x=>x[0]===v.cult)||CULT[0],amt=Math.round(v.pop*3);
    const rmap={arte:'arte',ciencia:null,natureza:'frutas',agua:'refeicoes',construcao:'tijolos',saude:'remedios',culinaria:'refeicoes'},r=rmap[c[1]];
    if(r)add(r,amt);else S.rp=(S.rp||0)+amt;
    const s=pick(S.slimes);gain(s,c[1],1);
@@ -717,7 +724,7 @@ function Engine(S){
   let w=topWord(a,c);const L=S.lang;
   if(!w){w=invent();a.lex=a.lex||{};a.lex[c]=[[w,.5]];if(!L.first){L.first={w,c,by:a.name,d:day()};hist(`${a.name} inventou a primeira palavra da língua slime: “${w}”, que quer dizer ${cn(c)}.`);log(`🗣️ ${a.name} inventou a primeira palavra slime: “${w}” (${cn(c)})!`)}}
   const ok=topWord(b,c)===w||(b.lex&&b.lex[c]&&b.lex[c].some(x=>x[0]===w)&&Math.random()<.6);
-  hear(a,c,w,ok);hear(b,c,w,ok);L.games++;if(ok)L.wins++;
+  hear(a,c,w,ok);hear(b,c,w,ok);L.games++;a.fala=Math.round(((a.fala||0)+.04*genes(a).soc)*100)/100;b.fala=Math.round(((b.fala||0)+.03*genes(b).soc)*100)/100;if(ok)L.wins++;
   // frases de duas palavras quando a vila já combina bem algumas palavras
   if(last){const cap=x=>x.charAt(0).toUpperCase()+x.slice(1);const mods=['bom','ajuda','amigo'].concat(clock(S.steps).night?['noite']:[]).filter(k=>k!==c&&L.dict&&L.dict[k]&&L.dict[k].share>.4);const w2=mods.length&&L.grammar?pick(mods):null;
    a.say=w2?(L.order?`“${cap(w)} ${L.dict[w2].w}!” (${cn(c)} ${cn(w2)})`:`“${cap(L.dict[w2].w)} ${w}!” (${cn(w2)} ${cn(c)})`):`“${cap(w)}!” (${cn(c)})`}
@@ -755,7 +762,7 @@ function Engine(S){
  const clampG=v=>Math.round(Math.max(.5,Math.min(2.2,v))*1000)/1000;
  function newGenes(){const g={gd:{}};for(const k of GK)g[k]=clampG(1+gauss()*.08);for(const d of DK)g.gd[d]=clampG(1+gauss()*.1);return g}
  function genes(s){if(!s.g)s.g=newGenes();return s.g}
- function fitness(s){const n=(s.ok||0)+(s.err||0);return ((s.ok||0)+2)/(n+4)*Math.log(2+total(s))*(1+.1*(level(s)))*(.5+(s.ct||0)/(n+1))}
+ function fitness(s){const n=(s.ok||0)+(s.err||0);return ((s.ok||0)+2)/(n+4)*Math.log(2+total(s))*(1+.1*(level(s)))*(.5+(s.ct||0)/(n+1))*(1+.04*(s.dw||0))}
  function mateFor(s){const o=S.slimes.filter(x=>x!==s);if(!o.length)return null;let best=null;for(let i=0;i<3;i++){const c=pick(o);if(!best||fitness(c)>fitness(best))best=c}return best}
  function inherit(a,b){
   const A=genes(a),B2=b?genes(b):A,big=Math.random()<.06,sd=big?.22:.05,g={gd:{}};
@@ -767,6 +774,7 @@ function Engine(S){
  const gLearn=(s,d)=>{const g=genes(s);return Math.sqrt(g.cur)*(.6+.4*(g.gd[d]||1))};
  function geneDay(){
   const E2=S.evo;if(!S.slimes.length)return;const av={d:day()};for(const k of GK)av[k]=Math.round(S.slimes.reduce((a,s)=>a+genes(s)[k],0)/S.slimes.length*1000)/1000;for(const [k,i] of [['bn',0],['bs',1],['bc',2]])av[k]=Math.round(S.slimes.reduce((a,s)=>a+DK.reduce((q,d)=>q+brain(s)[d][i],0)/DK.length,0)/S.slimes.length*100)/100;av.fit=Math.round(S.slimes.reduce((a,s)=>a+fitness(s),0)/S.slimes.length*100)/100;
+  for(const s of S.slimes)s.fala=Math.round(((s.fala||0)+.3)*100)/100;
   E2.hist.push(av);if(E2.hist.length>90)E2.hist.shift();
  }
  // designs: corpo + peças; cada peça só existe depois da descoberta que a libera
@@ -822,7 +830,7 @@ function Engine(S){
   const top=pool[0];
   if(cand.fit>0&&(!top||cand.fit>top.fit+.05)){
    const ver=(top?top.v:0)+1;const d={id:S.nextId++,p,b:cand.b,parts:cand.parts,fit:cand.fit,v:ver,by:s.name,gen:s.gen,d:day()};if(top&&top.base){d.base=top.base;d.desc=top.desc;d.ai=1}d.nome=(d.base||dName(d))+(ver>1?' '+ver:'');
-   S.designs.push(d);
+   S.designs.push(d);s.dw=(s.dw||0)+1;
    const ps=S.designs.filter(x=>x.p===p).sort((a,b)=>b.fit-a.fit);for(const x of ps.slice(4))S.designs.splice(S.designs.indexOf(x),1);
    gain(s,pick(['ciencia','arte','construcao']),1.5);S.evo.wins++;
    if(!quiet)log(`💡 ${s.name} desenhou sozinho um modelo novo de ${PURP[p].n}: ${d.nome} (${Object.entries(d.parts).map(([k,c])=>c+' '+PARTS[k].n).join(', ')}).`);
@@ -843,12 +851,265 @@ function Engine(S){
  function evoStep(){
   if(S.steps%DAYSTEPS===0)geneDay();
   if(S.steps%20!==0||!known('ferramentas'))return;
-  let tot=0;const ws=S.slimes.map(s=>{const w=Math.pow(genes(s).cri,3)*(1+(s.k.ciencia||0)+(s.k.arte||0)*.5+(s.k.construcao||0)*.5);tot+=w;return w});
+  let tot=0;const ws=S.slimes.map(s=>{const w=Math.pow(genes(s).cri,3)*(1+(s.k.ciencia||0)+(s.k.arte||0)*.5+(s.k.construcao||0)*.5)*(s.prof==='inventor'?6:1);tot+=w;return w});
   let r=Math.random()*tot,s=S.slimes[0];for(let i=0;i<ws.length;i++){r-=ws[i];if(r<=0){s=S.slimes[i];break}}
-  const tries=genes(s).cri>1.15?2:1;for(let i=0;i<tries;i++)tryDesign(s);
+  const tries=(genes(s).cri>1.15?2:1)+(s.prof==='inventor'?1:0);for(let i=0;i<tries;i++)tryDesign(s);
+ }
+ // ===================== PROFISSÕES DE VERDADE =====================
+ // cada slime tem um ofício; cada ofício tem vagas limitadas; mestres escolhem aprendizes que herdam o ofício;
+ // quando todos os ofícios lotam, a vila inventa um ofício novo.
+ const PROFS={
+  agricultor:{n:'Agricultor',d:'natureza'},construtor:{n:'Construtor',d:'construcao'},carpinteiro:{n:'Carpinteiro',d:'carpintaria'},pedreiro:{n:'Pedreiro',d:'pedra'},
+  cozinheiro:{n:'Cozinheiro',d:'culinaria'},sabio:{n:'Sábio',d:'ciencia'},artista:{n:'Artista',d:'arte'},curandeiro:{n:'Curandeiro',d:'saude'},guardiao:{n:'Guardião',d:'defesa'},aguadeiro:{n:'Aguadeiro',d:'agua'},
+  cacador:{n:'Caçador de insetos',d:'natureza',req:'coleta',role:'caca'},professor:{n:'Professor',d:'ciencia',req:'escrita',role:'ensina'},
+  inventor:{n:'Inventor',d:'ciencia',req:'ferramentas',role:'inventa'},arquiteto:{n:'Arquiteto',d:'construcao',req:'engenharia',role:'arquiteta'},
+  comerciante:{n:'Comerciante',d:'arte',req:'roda',role:'comercio'},explorador:{n:'Explorador',d:'agua',req:'barco',role:'explora'},
+  astronomo:{n:'Astrônomo',d:'ciencia',req:'astronomia',role:'pesquisa'},engenheiro:{n:'Engenheiro',d:'construcao',req:'eletricidade',role:'pesquisa'},
+  medico:{n:'Médico',d:'saude',req:'vacinas',role:'cura'},programador:{n:'Programador',d:'ciencia',req:'computador',role:'pesquisa'},
+  astronauta:{n:'Astronauta',d:'ciencia',req:'foguete',role:'pesquisa'},linguista:{n:'Linguista',d:'arte',req:'lingua',role:'lingua'}
+ };
+ const NEWP={natureza:['Guardião das abelhas','Jardineiro de cogumelos','Cuidador de sementes','Pastor de vagalumes'],construcao:['Construtor de pontes','Mestre de telhados','Pintor de paredes','Montador de torres'],carpintaria:['Fazedor de brinquedos','Entalhador','Construtor de barquinhos','Marceneiro de móveis'],pedra:['Lapidador de cristais','Escultor de pedras','Minerador de brilhos','Calçador de ruas'],culinaria:['Mestre das geleias','Padeiro de bolinhos','Cozinheiro de sopas','Confeiteiro de mel'],ciencia:['Contador de estrelas','Colecionador de folhas','Medidor de ventos','Inventor de relógios'],arte:['Contador de histórias','Tecelão de cores','Dançarino da praça','Fazedor de lanternas'],saude:['Massagista de gelatina','Cuidador de filhotes','Herbalista','Guardião do sono'],defesa:['Vigia do farol','Treinador de guardiões','Batedor da floresta','Guardião da ponte'],agua:['Mergulhador','Pescador de luzes','Cuidador da cachoeira','Mestre dos canais']};
+ const profOk=k=>{const p=PROFS[k]||(S.newProfs||{})[k];if(!p)return false;if(!p.req)return true;if(p.req==='lingua')return !!(S.lang&&S.lang.grammar);return known(p.req)};
+ const allProfs=()=>Object.keys(PROFS).concat(Object.keys(S.newProfs||{})).filter(profOk);
+ const profInfo=k=>PROFS[k]||(S.newProfs||{})[k];
+ const profCount=k=>S.slimes.filter(x=>x.prof===k).length;
+ const profCap=()=>Math.max(2,Math.ceil(S.slimes.length/Math.max(1,allProfs().length)*1.25));
+ function setProf(s,k,why){const p=profInfo(k);if(!p)return;s.prof=k;s.profD=p.d;s.profN=p.n;delete s.apr;delete s.aprN;delete s.aprD;if(why)log(why)}
+ function inventProf(){
+  S.newProfs=S.newProfs||{};if(Object.keys(S.newProfs).length>=30)return null;
+  const nd=needs(),ds=DK.slice().sort((a,b)=>(nd[b]||0)-(nd[a]||0)+(Math.random()-.5)*2);
+  for(const d of ds){const used=new Set(Object.values(S.newProfs).map(p=>p.n));const nm=NEWP[d].find(x=>!used.has(x));if(nm){const k='np'+S.nextId++;S.newProfs[k]={n:nm,d,day:day()};log(`🧑‍🔧 A vila precisava de mais ofícios e inventou um novo: ${nm}!`);hist(`Surgiu um ofício novo na vila: ${nm}.`);return k}}
+  return null;
+ }
+ function chooseProf(s){
+  const cap=profCap(),nd=needs(),sc=brainScores(s,nd);
+  let opts=allProfs().filter(k=>profCount(k)<cap);
+  if(opts.includes('guardiao')&&profCount('guardiao')<Math.min(cap,2+Math.floor((S.wild||[]).filter(x=>x.k==='lobo').length/2))&&Math.random()<.75)return 'guardiao';
+  if(!opts.length){const k=inventProf();if(k)opts=[k];else opts=allProfs().sort((a,b)=>profCount(a)-profCount(b)).slice(0,3)}
+  opts.sort((a,b)=>(sc[profInfo(b).d]+(s.k[profInfo(b).d]||0)/200+Math.random()*.5)-(sc[profInfo(a).d]+(s.k[profInfo(a).d]||0)/200+Math.random()*.5));
+  return opts[0];
+ }
+ function profStep(){
+  // vagas: quem não tem ofício (e não é aprendiz) escolhe um ofício livre
+  const cap=profCap();
+  for(const s of S.slimes){
+   if(s.prof&&!profInfo(s.prof)){delete s.prof;delete s.profD;delete s.profN}
+   if(s.apr&&!S.slimes.some(m=>m.id===s.apr)){delete s.apr;delete s.aprN;delete s.aprD}
+   if(!s.prof&&!s.apr&&ageDays(s)>=1){const k=chooseProf(s);if(k)setProf(s,k,Math.random()<.3?`${s.name} escolheu ser ${profInfo(k).n.toLowerCase()}.`:null)}
+  }
+  // ofícios lotados demais (quando a vila encolhe) liberam vagas aos poucos
+  for(const k of allProfs()){const xs=S.slimes.filter(x=>x.prof===k);if(xs.length>cap+1){const s=xs.sort((a,b)=>(a.k[profInfo(k).d]||0)-(b.k[profInfo(k).d]||0))[0];delete s.prof;delete s.profD;delete s.profN}}
+  // mestres escolhem aprendizes (sucessores)
+  for(const m of S.slimes){
+   if(!m.prof||m.suc&&S.slimes.some(x=>x.id===m.suc&&x.apr===m.id))continue;
+   if(m.gen!==1&&ageDays(m)<Math.round(lifeOf(m)/DAYSTEPS*.35))continue;
+   const pool=S.slimes.filter(x=>x!==m&&!x.apr&&ageDays(x)<20&&!S.slimes.some(y=>y.suc===x.id));
+   if(!pool.length)continue;
+   const d=m.profD,c=pool.sort((a,b)=>((b.k[d]||0)+brainScores(b,needs())[d]*5)-((a.k[d]||0)+brainScores(a,needs())[d]*5))[0];
+   m.suc=c.id;c.apr=m.id;c.aprN=m.profN;c.aprD=m.profD;if(c.prof){delete c.prof;delete c.profD;delete c.profN}
+   if(Math.random()<.5)log(`🎓 ${m.name} escolheu ${c.name} como aprendiz de ${m.profN.toLowerCase()}.`);
+  }
+ }
+ function succession(s){
+  const c=s.suc&&S.slimes.find(x=>x.id===s.suc&&x.apr===s.id);
+  if(c&&s.prof){const d=s.profD;c.k[d]=Math.round(((c.k[d]||0)+(s.k[d]||0)*.25)*10)/10;setProf(c,s.prof,`🎓 ${c.name} assumiu o ofício de ${s.profN.toLowerCase()} que aprendeu com ${s.name}.`);
+   if(!c.tradicao)c.tradicao=[];c.tradicao=(s.tradicao||[]).concat([s.name]).slice(-5)}
+ }
+ const hasRole=r=>S.slimes.some(x=>x.prof&&profInfo(x.prof)&&profInfo(x.prof).role===r);
+ const roleN=r=>S.slimes.filter(x=>x.prof&&profInfo(x.prof)&&profInfo(x.prof).role===r).length;
+
+ // ===================== RECURSOS QUE ESTRAGAM =====================
+ const SPOIL={frutas:.014,insetos:.016,refeicoes:.007,ervas:.002,mudas:.0012,agua:.0012,remedios:.0006,madeira:.0003,arte:.0002};
+ function spoilMult(){return Math.max(.25,(1-.12*cnt('celeiro'))*(known('ceramica')?.9:1)*(known('eletricidade')?.6:1)*(known('reciclagem')?.85:1))}
+ function spoil(){const m=spoilMult();let lost=0;for(const [k,r] of Object.entries(SPOIL)){const food=k==='frutas'||k==='insetos'||k==='refeicoes',X=S.res[k]||0,fresh=S.slimes.length*12*(1+.15*cnt('celeiro')),v=X*r*(food?Math.max(.55,m):m)+(food&&X>fresh?(X-fresh)*.035:0);S.res[k]-=v;if(k==='frutas'||k==='insetos'||k==='refeicoes')lost+=v}S.spoiled=(S.spoiled||0)*.99+lost;
+  if(S.steps%DAYSTEPS===200&&S.spoiled>20)log(`🍂 Parte da comida estragou guardada. Os slimes precisam buscar frutas e insetos fresquinhos!`)}
+
+ // ===================== GRANDES OBRAS =====================
+ const OBRAS=[
+  {k:'monumento',n:'Monumento à Primeira Gota',req:'tijolo',c:{pedra:900,arte:250},ef:'arte',d:'Uma estátua gigante do Azulim na praça.'},
+  {k:'biblioteca_g',n:'Grande Biblioteca',req:'escrita',c:{madeira:900,tijolos:900},ef:'saber',d:'Todos os filhotes aprendem mais rápido.'},
+  {k:'porto',n:'Grande Porto',req:'barco',c:{madeira:1500,pedra:800},ef:'comercio',d:'Barcos levam e trazem presentes das outras vilas.'},
+  {k:'aqueduto',n:'Aqueduto',req:'irrigacao',c:{pedra:1500,tijolos:1000},ef:'agua',d:'Água fresquinha chega em todas as casas.'},
+  {k:'torre_relogio',n:'Torre do Relógio',req:'metalurgia',c:{pedra:1200,ferramentas:200},ef:'trabalho',d:'Todo mundo sabe a hora certa de trabalhar.'},
+  {k:'observatorio_g',n:'Observatório das Estrelas',req:'astronomia',c:{pedra:2000,tijolos:1500,ferramentas:300},ef:'pesquisa',d:'Os sábios descobrem coisas muito mais rápido.'},
+  {k:'parque_eolico',n:'Parque dos Cata-ventos',req:'energia_solar',c:{madeira:2500,ferramentas:500},ef:'pesquisa',d:'Energia limpa para toda a vila.'},
+  {k:'arranha_ceu',n:'Arranha-céu das Gotas',req:'eletricidade',c:{tijolos:4000,pedra:3000,ferramentas:600},ef:'trabalho',d:'O prédio mais alto que um slime já viu.'},
+  {k:'cidade_jardim',n:'Jardins Suspensos',req:'cidade_verde',c:{mudas:1500,agua:2000,tijolos:2500},ef:'vida',d:'Os slimes vivem mais felizes e por mais tempo.'},
+  {k:'estacao',n:'Estação Espacial',req:'foguete',c:{ferramentas:1500,pedra:5000,tijolos:5000},ef:'pesquisa',d:'Uma casa no céu para olhar as estrelas de perto.'},
+  {k:'base_lunar',n:'Base na Lua',req:'estacao_lunar',c:{ferramentas:3000,pedra:8000,tijolos:8000},ef:'saber',d:'Os slimes plantaram uma árvore na Lua!'}
+ ];
+ function obraList(){const done=new Set((S.obras||[]).map(o=>o.k));const l=OBRAS.filter(o=>!done.has(o.k)&&known(o.req));
+  if(!l.length&&OBRAS.every(o=>done.has(o.k))){const n=(S.obras||[]).length-OBRAS.length+1,L=(S.culture.legends[0]||{}).t,base=pick(OBRAS),f=1+n*.5;l.push({k:'maravilha'+n,n:`Maravilha nº ${n}`+(L?`: ${L.replace(/^A lenda de /,'')}`:''),req:null,c:Object.fromEntries(Object.entries(base.c).map(([r,v])=>[r,Math.round(v*f)])),ef:base.ef,d:'Uma obra nova que ninguém nunca imaginou.',shape:base.k})}
+  return l}
+ function obraStep(){
+  if(!S.obra){
+   if(S.steps%DAYSTEPS!==100)return;const l=obraList();if(!l.length)return;
+   const votes={};for(const s of S.slimes){const g=genes(s);let best=null,bv=-1e9;for(const o of l){const ef={arte:g.gd.arte,saber:g.cur,comercio:g.soc,agua:g.gd.agua,trabalho:g.dil,pesquisa:g.cri*(g.gd.ciencia||1),vida:g.gd.saude}[o.ef]||1;const v=ef+Math.random()*.4;if(v>bv){bv=v;best=o}}votes[best.k]=(votes[best.k]||0)+1}
+   const win=l.slice().sort((a,b)=>(votes[b.k]||0)-(votes[a.k]||0))[0];
+   S.obra={k:win.k,n:win.n,c:win.c,got:{},ef:win.ef,d:win.d,shape:win.shape||win.k,start:day(),votes:votes[win.k]||0};
+   log(`🗳️ A vila votou e decidiu construir uma grande obra: ${win.n}! (${votes[win.k]} de ${S.slimes.length} votos)`);hist(`A vila decidiu construir: ${win.n}.`);return;
+  }
+  const o=S.obra,builders=S.slimes.filter(x=>x.task==='construcao'||x.profD==='construcao').length+2;
+  let done=true;for(const [r,need] of Object.entries(o.c)){const got=o.got[r]||0;if(got>=need)continue;done=false;const free=Math.max(0,(S.res[r]||0)-capOf(r)*.2),v=Math.min(free,need-got,builders*.07);if(v>0){S.res[r]-=v;o.got[r]=Math.round((got+v)*10)/10}}
+  if(done){
+   const sp=findSpot((Math.random()*2-1)*8,0);
+   S.obras=S.obras||[];S.obras.push({k:o.k,n:o.n,ef:o.ef,d:day()});
+   if(sp){S.buildings.push({id:S.nextId++,type:'obra',ok:o.shape,nome:o.n,x:sp.x,y:sp.y,owner:0,at:Date.now()});indexB()}
+   log(`🏛️ A grande obra ficou pronta: ${o.n}! ${o.d}`);hist(`Terminaram a grande obra: ${o.n}.`);festival(`Festa da ${o.n}`);legend(`a construção de ${o.n}`);S.obra=null;
+  }
+ }
+ const obraEf=e=>(S.obras||[]).filter(o=>o.ef===e).length;
+
+ // ===================== ARQUITETURA QUE EVOLUI =====================
+ // estilos de casa: cores, telhado, janelas e enfeites; arquitetos desenham versões novas e as casas vão sendo reformadas
+ const DECO={flores:{n:'floreiras',req:null,v:1.2},chamine:{n:'chaminé',req:'fogo',v:.6},varanda:{n:'varanda',req:'carpintaria_x',v:1},toldo:{n:'toldo',req:'cordas',v:.8},
+  bandeira:{n:'bandeira',req:'cordas',v:.5},painel:{n:'painéis solares',req:'energia_solar',v:1.6},luzes:{n:'luzes',req:'eletricidade',v:1.2},jardim:{n:'jardim no telhado',req:'cidade_verde',v:1.8},antena:{n:'antena',req:'internet',v:.7},cata:{n:'cata-vento',req:'moinho_agua',v:.9}};
+ const decoOk=k=>{const r=DECO[k].req;return !r||r==='carpintaria_x'||known(r)};
+ const ROOFS=['pontudo','reto','cúpula','escadinha'],WINS=['quadradas','redondas','compridas'];
+ function archFit(a){
+  let f=0;for(const k of a.deco){if(!decoOk(k))return 0;f+=DECO[k].v}
+  f-=.25*a.deco.length*a.deco.length;
+  const hd=Math.abs(((a.wall-a.roof)%360+540)%360-180);f+=hd>100&&hd<170?1.5:hd<30?.3:.8;
+  f+=Math.min(2,(S.res.arte||0)/800)*(a.light>60&&a.light<88?1:.4);
+  if(a.roofT===2&&known('engenharia'))f+=.6;if(a.roofT===1&&known('eletricidade'))f+=.6;if(a.roofT===3&&known('tijolo'))f+=.3;if(a.win===2&&known('eletricidade'))f+=.4;
+  return Math.round(f*100)/100;
+ }
+ function archName(a){const r={0:'Chalé',1:'Moderno',2:'Cúpula',3:'Escadinha'}[a.roofT];const c=COR(a.wall);return `Estilo ${r} ${c}`}
+ function bestArch(){return (S.arch||[]).slice().sort((a,b)=>b.fit-a.fit)[0]}
+ function tryArch(s){
+  S.arch=S.arch||[];const top=bestArch();
+  const y=top?JSON.parse(JSON.stringify(top)):{wall:Math.floor(Math.random()*360),light:75,roof:Math.floor(Math.random()*360),roofT:0,win:0,deco:['flores']};
+  for(let i=0,n=1+Math.floor(Math.random()*2);i<n;i++){const r=Math.random();
+   if(r<.35){const ok=Object.keys(DECO).filter(decoOk);const k=pick(ok);if(y.deco.includes(k))y.deco=y.deco.filter(x=>x!==k);else y.deco.push(k)}
+   else if(r<.55)y.wall=Math.round(y.wall+gauss()*35+360)%360;else if(r<.7)y.roof=Math.round(y.roof+gauss()*50+360)%360;
+   else if(r<.8)y.light=Math.round(Math.max(45,Math.min(92,y.light+gauss()*8)));else if(r<.9)y.roofT=Math.floor(Math.random()*4);else y.win=Math.floor(Math.random()*3)}
+  y.deco=y.deco.filter(decoOk);y.fit=archFit(y);
+  if(!top||y.fit>top.fit+.05){y.id=S.nextId++;y.v=(top?top.v:0)+1;y.by=s.name;y.d=day();y.nome=archName(y)+(y.v>1?' '+y.v:'');S.arch.push(y);if(S.arch.length>12)S.arch.splice(0,S.arch.length-12);
+   s.dw=(s.dw||0)+1;gain(s,'construcao',1.5);log(`📐 ${s.name} desenhou um estilo novo de casa: ${y.nome} (telhado ${ROOFS[y.roofT]}, janelas ${WINS[y.win]}${y.deco.length?', '+y.deco.map(k=>DECO[k].n).join(', '):''}).`);return y}
+  return null;
+ }
+ function archStep(){
+  if(S.steps%25===0){const ar=S.slimes.filter(x=>x.prof==='arquiteto');const s=ar.length?pick(ar):(known('tijolo')&&Math.random()<.3?S.slimes.slice().sort((a,b)=>(b.k.construcao||0)*genes(b).cri-(a.k.construcao||0)*genes(a).cri)[0]:null);if(s)tryArch(s)}
+  if(S.steps%12===0){const top3=(S.arch||[]).slice().sort((a,b)=>b.fit-a.fit).slice(0,3),st=top3.length?top3[Math.floor(Math.random()*top3.length)]:null;if(st){const hs=S.buildings.filter(b=>B[b.type]&&B[b.type].home&&!top3.some(a=>a.id===b.st));if(hs.length&&canAfford({tijolos:5,madeira:5})){const h=pick(hs);h.st=st.id;S.res.tijolos-=5;S.res.madeira-=5}}}
+ }
+
+ // ===================== PONTES DE VERDADE =====================
+ function bridgeStep(){
+  if(S.steps%40!==0||!(known('engenharia')||known('cordas')))return;
+  S.bridges=S.bridges||[];const max=2+Math.floor(S.slimes.length/12)+roleN('explora');if(S.bridges.length>=max||!canAfford({madeira:120,pedra:60}))return;
+  const hub=S.buildings.find(b=>b.type==='praca')||S.buildings[0];if(!hub)return;
+  const near=(x,y)=>pathSet.has(x+','+y)||S.buildings.some(b=>Math.abs(b.x-x)+Math.abs(b.y-y)<=3);
+  const far=(x,y)=>S.bridges.every(br=>Math.abs(br.x-x)+Math.abs(br.y-y)>7);
+  const b=S.bounds;const cands=[];
+  for(let i=0;i<120;i++){const x=b.x0+2+Math.floor(Math.random()*(b.x1-b.x0-4)),y=b.y0+2+Math.floor(Math.random()*(b.y1-b.y0-4));if(T(x,y).t!=='W')continue;
+   for(const [dx,dy] of [[1,0],[0,1]]){let a=0,c=0;while(T(x-dx*(a+1),y-dy*(a+1)).t==='W'&&a<6)a++;while(T(x+dx*(c+1),y+dy*(c+1)).t==='W'&&c<6)c++;const len=a+c+1;if(len>5)continue;
+    const sx0=x-dx*(a+1),sy0=y-dy*(a+1),ex=x+dx*(c+1),ey=y+dy*(c+1);if(T(sx0,sy0).t!=='G'||T(ex,ey).t!=='G'||!inB(sx0,sy0)||!inB(ex,ey))continue;
+    if(!(near(sx0,sy0)||near(ex,ey))||!far(x,y))continue;cands.push({x0:x-dx*a,y0:y-dy*a,dx,dy,len,s:[sx0,sy0],e:[ex,ey],dist:Math.hypot(x-hub.x,y-hub.y)})}}
+  if(!cands.length)return;cands.sort((p,q)=>p.dist-q.dist);const c=cands[0];
+  S.res.madeira-=120;S.res.pedra-=60;S.bridges.push({x:c.x0,y:c.y0,dx:c.dx,dy:c.dy,len:c.len,stone:known('engenharia')?1:0});
+  for(const [px,py] of [c.s,c.e]){const k=px+','+py;if(!pathSet.has(k)&&!bAt.has(k)){pathSet.add(k);S.paths.push([px,py])}}
+  const s=S.slimes.slice().sort((a,b)=>(b.k.construcao||0)-(a.k.construcao||0))[0];
+  log(`🌉 ${s?s.name:'A vila'} construiu uma ponte ${known('engenharia')?'de pedra':'de madeira'} sobre o rio! Agora dá para atravessar sem nadar.`);if(S.bridges.length===1)hist('A vila construiu a primeira ponte sobre o rio.');
+ }
+
+ // ===================== VILAS NOVAS QUE EVOLUEM + MAPA QUE CRESCE =====================
+ const VZW=16,VZH=24;
+ function placeZone(v){
+  const side=v.side||1,b=S.bounds,same=S.villages.filter(x=>x!==v&&x.zone&&(x.side||1)===side);
+  const rows=Math.max(1,Math.floor((b.y1-b.y0-2)/VZH));const idx=same.length,col=Math.floor(idx/rows),row=idx%rows;
+  const edge=side>0?(S.vedgeR??b.x1):(S.vedgeL??b.x0);if(side>0&&S.vedgeR===undefined)S.vedgeR=b.x1;if(side<0&&S.vedgeL===undefined)S.vedgeL=b.x0;
+  const x0=side>0?S.vedgeR+1+col*VZW:S.vedgeL-VZW-col*VZW,y0=b.y0+1+row*VZH;
+  v.zone={x0,x1:x0+VZW-1,y0,y1:y0+VZH-1};
+  if(side>0&&b.x1<v.zone.x1+2)b.x1=v.zone.x1+2;if(side<0&&b.x0>v.zone.x0-2)b.x0=v.zone.x0-2;
+  tcache.clear();
+ }
+ function inZone(x,y){for(const v of S.villages){const z=v.zone;if(z&&x>=z.x0&&x<=z.x1&&y>=z.y0&&y<=z.y1)return v}return null}
+ function villageStep(){
+  for(const v of S.villages){
+   if(!v.zone){placeZone(v);countTrees()}
+   if(v.era===undefined)v.era=Math.max(0,(S.era||0)-2);
+   if(v.era<(S.era||0)&&Math.random()<.25){v.era++;log(`🏘️ ${v.name} cresceu e entrou na ${eraName(v.era)}!`);if(v.era%3===0)hist(`${v.name} chegou à ${eraName(v.era)}.`)}
+   const cap=30+8*v.era;if(v.pop<cap&&Math.random()<.5)v.pop+=1+Math.floor(v.era/3);
+   if(!v.marcos)v.marcos=[];const M2={artistas:['estatua','atelie','coreto'],inventores:['oficina','antena','observatorio'],agricultores:['moinho','horta','celeiro'],navegantes:['farol','estaleiro','ponte'],construtores:['torre','predio','edificio'],curandeiros:['enfermaria','fonte','jardim'],cozinheiros:['cozinha','mercado','chafariz']}[v.cult]||['praca'];
+   if(v.marcos.length<Math.min(M2.length,1+Math.floor(v.era/2))){const m=M2[v.marcos.length];v.marcos.push(m);if(Math.random()<.5)log(`🏘️ ${v.name} construiu ${({estatua:'uma estátua',atelie:'um ateliê',coreto:'um coreto',oficina:'uma oficina',antena:'uma antena',observatorio:'um observatório',moinho:'um moinho',horta:'uma horta grande',celeiro:'um celeiro',farol:'um farol',estaleiro:'um estaleiro',ponte:'uma ponte',torre:'uma torre',predio:'um prédio',edificio:'um edifício',enfermaria:'uma enfermaria',fonte:'uma fonte',jardim:'um jardim',cozinha:'uma cozinha',mercado:'um mercado',chafariz:'um chafariz'})[m]||m}.`)}
+   if(S.arch&&S.arch.length&&Math.random()<.2)v.st=bestArch().id;
+  }
+ }
+ // ===================== BICHOS DA FLORESTA, LOBOS E O DRAGÃO =====================
+ // raposas moram na floresta e roubam comida; lobos andam em matilha e tentam pegar slimes sozinhos; um dragão dorme na montanha e às vezes ataca
+ const WNAMES={raposa:['Ruiva','Pimenta','Fagulha','Canela Brava','Rabo de Fogo','Espertinha'],lobo:['Cinzento','Uivo','Sombra','Presa','Lua Cheia','Trovoada','Garra']};
+ function wildDen(far){const hub=S.buildings.find(b=>b.type==='praca')||{x:0,y:1},b=S.bounds;
+  for(let i=0;i<80;i++){const x=b.x0+2+Math.floor(Math.random()*(b.x1-b.x0-4)),y=Math.max(-8,b.y0+2)+Math.floor(Math.random()*(b.y1-Math.max(-8,b.y0+2)-2));const t=T(x,y);if(t.t!=='T'||inZone(x,y))continue;const d=Math.hypot(x-hub.x,y-hub.y);if(d>=far&&d<=far+14)return{x,y}}
+  return null}
+ function wildStep(last){
+  S.wild=S.wild||[];const n=S.slimes.length,hub=S.buildings.find(b=>b.type==='praca')||{x:0,y:1};
+  if(S.steps%DAYSTEPS===30||!S.wildInit){S.wildInit=1;
+   const want={raposa:Math.min(3,1+Math.floor(n/25)),lobo:n>=10?Math.min(5,2+Math.floor(n/30)):0};
+   for(const k of ['raposa','lobo']){let have=S.wild.filter(a=>a.k===k).length;
+    const den=k==='lobo'?(S.wild.find(a=>a.k==='lobo')||wildDen(12)):null;
+    while(have<want[k]){const d=den||wildDen(9);if(!d)break;const used=S.wild.map(a=>a.nome);const nome=WNAMES[k].find(x=>!used.includes(x))||pick(WNAMES[k]);
+     S.wild.push({id:S.nextId++,k,nome,x:d.x,y:d.y,hx:d.hx??d.x,hy:d.hy??d.y,mode:'casa'});have++;
+     if(S.wildInit>1||Math.random()<.5)log(k==='lobo'?`🐺 Um lobo novo, ${nome}, entrou para a matilha da floresta.`:`🦊 Uma raposa espertinha chamada ${nome} fez a toca perto da vila.`)}}
+   S.wildInit=2}
+  const guards=S.slimes.filter(x=>x.prof==='guardiao'&&!(x.scared>0)&&!(x.hurt>0)),gk=guards.reduce((a,x)=>a+(x.k.defesa||0),0),torre=has('torre'),fog=has('fogueira'),night=clock(S.steps).night;
+  const defend=(str)=>Math.min(.92,.1+guards.length*.12+gk/(gk+3000)*.3+(torre?.1:0)+(fog&&night?.1:0)+Math.min(3,cnt('cerca'))*.03-str*.01);
+  for(const a of S.wild){
+   if(a.mode==='casa'){if(Math.random()<.35){a.x=Math.round((a.hx+(Math.random()*6-3))*10)/10;a.y=Math.round((a.hy+(Math.random()*4-2))*10)/10}
+    if(a.k==='raposa'&&Math.random()<(night?.0022:.0007)){const tg=S.buildings.find(b=>b.type==='celeiro')||S.buildings.find(b=>b.type==='cozinha')||pick(S.buildings);if(tg){a.mode='vai';a.tx=tg.x;a.ty=tg.y+1;a.alvo=tg.type}}
+    continue}
+   const dx=a.tx-a.x,dy=a.ty-a.y,d=Math.hypot(dx,dy);
+   if(d>1.2){const m=Math.min(d,a.k==='lobo'?2.2:1.6);a.x=Math.round((a.x+dx/d*m)*10)/10;a.y=Math.round((a.y+dy/d*m)*10)/10;continue}
+   if(a.mode==='vai'&&a.k==='raposa'){
+    if(Math.random()<defend(6)){const g=guards.length?pick(guards):null;if(g){gain(g,'defesa',.8);g.ok++;if(last){g.x=a.x;g.y=a.y;g.say='Peguei você no flagra, '+a.nome+'!'}}
+     if(Math.random()<.4)log(`🛡️ ${g?g.name:'Os slimes'} pegou a raposa ${a.nome} no flagra perto do ${B[a.alvo]?B[a.alvo].n.toLowerCase():'celeiro'} e ela fugiu sem levar nada!`)}
+    else{const r=pick(['frutas','insetos','refeicoes'].filter(x=>(S.res[x]||0)>5))||'frutas',v=Math.round(Math.min((S.res[r]||0)*.06,15+n*.6));if(v>0){S.res[r]-=v;S.stolen=(S.stolen||0)+v}
+     log(`🦊 A raposa ${a.nome} entrou de mansinho no ${B[a.alvo]?B[a.alvo].n.toLowerCase():'celeiro'} e roubou ${v} de ${RES[r].toLowerCase()}! ${guards.length?'Os guardiões chegaram tarde.':'A vila precisa de guardiões.'}`)}
+    a.mode='volta';a.tx=a.hx;a.ty=a.hy;continue}
+   if(a.mode==='vai'&&a.k==='lobo'){a.mode='volta';a.tx=a.hx;a.ty=a.hy;continue}
+   if(a.mode==='volta'){a.mode='casa'}
+  }
+  // a matilha caça de noite: escolhe um slime que está trabalhando longe da praça
+  const pack=S.wild.filter(a=>a.k==='lobo'&&a.mode==='casa');
+  if(pack.length>=2&&night&&!S.hunt&&Math.random()<.004){
+   const far=S.slimes.filter(x=>!(x.hurt>0)&&x.prof!=='guardiao'&&Math.hypot(x.x-hub.x,x.y-hub.y)>5);
+   if(far.length){const v=pick(far);S.hunt={v:v.id,t:0};for(const a of pack){a.mode='vai';a.tx=v.x+(Math.random()*2-1);a.ty=v.y+(Math.random()*2-1)}log(`🐺 Auuu! A matilha de ${pack[0].nome} saiu da floresta e está rondando ${v.name}…`)}}
+  if(S.hunt){S.hunt.t++;const v=S.slimes.find(x=>x.id===S.hunt.v);
+   if(!v){S.hunt=null}
+   else if(S.hunt.t>=3){const ws=S.wild.filter(a=>a.k==='lobo');
+    if(Math.random()<defend(10+ws.length*3)){const gs=guards.slice().sort(()=>Math.random()-.5).slice(0,3);for(const g of gs){gain(g,'defesa',1.2);g.ok++;if(last){g.x=v.x+(Math.random()*2-1);g.y=v.y;g.say=fog?'Pra trás, lobos! Olha a tocha!':'Ninguém mexe com os nossos!'}}
+     log(`🛡️ ${gs.length?gs.map(x=>x.name).join(', '):'Os slimes'} ${gs.length>1?'protegeram':'protegeu'} ${v.name}${fog?' com tochas acesas':''} e a matilha voltou correndo para a floresta!`);
+     if(!(S.hist_lobo))hist('Os guardiões espantaram a matilha de lobos pela primeira vez.');S.hist_lobo=1}
+    else{v.hurt=40;v.scared=20;if(last)v.say='Ai, ai… os lobos me pegaram de surpresa!';for(const x of S.slimes)addFact(x,'defesa','Lição: Lobos caçam quem está sozinho e longe da vila; andar em grupo protege.');
+     log(`🐺 Os lobos cercaram ${v.name} e ${v.name} ficou machucado! Foi levado para ${has('enfermaria')?'a enfermaria':'casa'} para se recuperar. ${guards.length<2?'A vila precisa de mais guardiões!':''}`)}
+    for(const a of ws){a.mode='volta';a.tx=a.hx;a.ty=a.hy}S.hunt=null}}
+ }
+ function dragonStep(last){
+  const n=S.slimes.length;S.drag=S.drag||{nome:'Brasa',next:day()+4+Math.floor(Math.random()*4),vezes:0};const D=S.drag,b=S.bounds;
+  if(D.lx===undefined){D.lx=Math.round(b.x0*.45);D.ly=Math.max(b.y0+2,-13)}
+  if(D.fly){D.fly.t++;const F=D.fly;
+   F.x=Math.round((F.x+(F.tx-F.x)*.25)*10)/10;F.y=Math.round((F.y+(F.ty-F.y)*.25)*10)/10;
+   if(F.t===6){
+    const guards=S.slimes.filter(x=>x.prof==='guardiao'&&!(x.hurt>0));
+    const k=Math.max(1,Math.min(6,2+Math.floor(n/35)-Math.floor(guards.length/3)-(has('torre')?1:0)));
+    const cands=S.buildings.filter(x=>!x.burn&&B[x.type]&&!['obra','praca','design','fogueira','cerca','fonte','ponte'].includes(x.type)&&Math.hypot(x.x-F.tx,x.y-F.ty)<9);
+    const hit=[];for(let i=0;i<k&&cands.length;i++){const x=cands.splice(Math.floor(Math.random()*cands.length),1)[0];const lv=(B[x.type].lv||2)+(x.nv||1);x.burn={c:{madeira:80*lv,pedra:50*lv},got:{},d:day()};hit.push(x)}
+    for(const g of guards.slice(0,5)){gain(g,'defesa',2);if(last){g.x=F.tx+(Math.random()*4-2);g.y=F.ty+(Math.random()*2-1);g.say='Joguem água! Protejam os filhotes!'}}
+    for(const x of S.slimes.filter(()=>Math.random()<.4))x.scared=15;
+    D.vezes++;D.last=day();
+    log(`🐉 O dragão ${D.nome} acordou e voou sobre a vila soltando fogo! Queimou ${hit.length?hit.map(x=>B[x.type].n.toLowerCase()).join(', '):'só um pedaço do mato'}. ${guards.length?guards.slice(0,3).map(x=>x.name).join(', ')+' lutaram com baldes de água e ele voltou para a montanha.':'Sem guardiões, ninguém conseguiu espantá-lo.'} Agora é hora de reconstruir!`);
+    hist(D.vezes===1?`O dragão ${D.nome} atacou a vila pela primeira vez.`:`O dragão ${D.nome} atacou a vila de novo (${D.vezes}ª vez).`);if(D.vezes===1)legend(`o dragão ${D.nome}, que dorme na montanha`);
+    F.tx=D.lx;F.ty=D.ly}
+   if(F.t>=14){D.fly=null;D.next=day()+6+Math.floor(Math.random()*7)}
+   return}
+  if(n>=12&&day()>=D.next&&clock(S.steps).hour>9&&Math.random()<.02){const hub=S.buildings.find(x=>x.type==='praca')||{x:0,y:1};D.fly={t:0,x:D.lx,y:D.ly,tx:hub.x+(Math.random()*10-5),ty:hub.y+(Math.random()*6-3)};
+   log(has('torre')?`🔔 A torre de vigia viu o dragão ${D.nome} saindo da montanha! Todos para dentro!`:`🐉 Um rugido enorme veio da montanha… o dragão ${D.nome} acordou!`)}
+  // reconstrução: os construtores consertam as casas queimadas aos pouquinhos
+  if(S.steps%5===0){const burnt=S.buildings.filter(x=>x.burn);if(burnt.length){const x=burnt[0],bl=S.slimes.filter(s=>s.profD==='construcao'||s.task==='construcao').length+1;let done=true;
+   for(const [r,need] of Object.entries(x.burn.c)){const got=x.burn.got[r]||0;if(got>=need)continue;done=false;const v=Math.min(Math.max(0,(S.res[r]||0)-5),need-got,bl*.3);if(v>0){S.res[r]-=v;x.burn.got[r]=Math.round((got+v)*10)/10}}
+   if(done){delete x.burn;const s=S.slimes.filter(q=>q.profD==='construcao').sort((p,q)=>(q.k.construcao||0)-(p.k.construcao||0))[0];log(`🔨 ${s?s.name+' e os construtores':'Os construtores'} reconstruíram ${B[x.type].n.toLowerCase()} que o dragão tinha queimado!`)}}}
  }
  function civStep(){
-  research();evoStep();for(let i=0;i<3;i++)nameGame(false);if(S.steps%DAYSTEPS===150)langDay();
+  research();evoStep();spoil();obraStep();archStep();bridgeStep();if(S.steps%10===0)profStep();if(S.steps%DAYSTEPS===50)villageStep();for(let i=0,n=3+roleN('lingua')*2;i<n;i++)nameGame(false);if(S.steps%DAYSTEPS===150)langDay();
   if(S.steps%10===0){generations();colonies();pollution()}
   events();
   if(has('fabrica'))add('ferramentas',.1*cnt('fabrica'));
@@ -858,16 +1119,16 @@ function Engine(S){
   const hungry=S.res.frutas+S.res.refeicoes+S.res.insetos<=0.01;
   spawnBugs();
   S.alerta*=.97;S.threat=Math.max(0,S.threat-.004);
-  let busy=[];if(S.pred)busy=predStep(last)||[];else predSpawn();
+  let busy=[];if(S.pred)busy=predStep(last)||[];else predSpawn();wildStep(last);dragonStep(last);
   const low=S.res.frutas+S.res.insetos+S.res.refeicoes*2<n*4;
   const ck=clock(S.steps);
   if(ck.si!==S.seasonIdx){S.seasonIdx=ck.si;festival(['Festa das Flores','Festa do Verão','Festa da Colheita','Festa das Lanternas'][ck.si]);log(['A primavera chegou! Flores por toda parte e muitos insetos voando.','Chegou o verão: as árvores estão carregadas de frutas.','O outono chegou: as folhas caem e os slimes começam a guardar comida para o inverno.','O inverno chegou: as árvores quase não dão frutas. Hora de usar a comida guardada!'][ck.si])}
   const M=(ck.night?.6:1)*(1+vbonus())*techAll()*eventMult('geral')*tools*(hungry?.5:1+Math.min(.3,(S.res.arte||0)/200+(has('praca')?.1:0)+(S.res.remedios>1?.05:0)));
-  add('frutas',.7*Math.min(n,fruitTrees/2+1)*(has('horta')?1.3:1)*M*ck.season.fr*techMult('natureza'));
+  add('frutas',.12*Math.min(n,fruitTrees/2+1)*(has('horta')?1.3:1)*(ck.night?.6:1)*ck.season.fr);// a floresta só deixa cair um pouco: o resto precisa ser colhido fresquinho
   S.res.frutas*=has('celeiro')?(cnt('celeiro')>1?.99995:.9999):ck.si===1?.9993:.9996;
   add('madeira',.15*n*M);
-  const nd=needs();
-  for(const s of S.slimes.slice()){if(busy.includes(s))continue;if(s.scared>0){s.scared--;if(last){s.task=null;if(!s.say||!/medo/.test(s.say))s.say='Ainda estou com um pouquinho de medo…'}continue}if(S.bugs.length&&Math.random()<(low?.35:.1)*Math.min(1,S.bugs.length/(S.slimes.length*.25))&&hunt(s,last))continue;doTask(s,nd,last)}
+  const nd=needs(),hasCac=S.slimes.some(x=>x.prof==='cacador');
+  for(const s of S.slimes.slice()){if(busy.includes(s))continue;if(s.hurt>0){s.hurt-=1+(has('enfermaria')?1:0)+Math.min(2,S.slimes.filter(q=>q.profD==='saude').length*.3);if(last){const en=S.buildings.find(b=>b.type==='enfermaria');if(en){s.x=en.x+Math.random()*1.6-.8;s.y=en.y+1.2}s.task=null;s.say='Estou me recuperando, já já volto a trabalhar.'}continue}if(s.scared>0){s.scared--;if(last){s.task=null;if(!s.say||!/medo/.test(s.say))s.say='Ainda estou com um pouquinho de medo…'}continue}if(S.bugs.length&&Math.random()<(low?.35:.1)*Math.min(1,S.bugs.length/(S.slimes.length*.25))*(s.prof==='cacador'?4:hasCac?.3:1)&&hunt(s,last))continue;doTask(s,nd,last)}
   let need=.35*n*(ck.si===3?1.15:1);const meals=Math.min(S.res.refeicoes,need/2);S.res.refeicoes-=meals;need-=meals*2;const bi=Math.min(S.res.insetos,need*.5);S.res.insetos-=bi;need-=bi;S.res.frutas=Math.max(0,S.res.frutas-need);
   if(n>1&&Math.random()<.3){const a=pick(S.slimes),b=pick(S.slimes);if(a!==b){const[t,l]=level(a)>=level(b)?[a,b]:[b,a],d=profOf(t);if(d)gain(l,d,.3*(has('biblioteca')?1.25:1))}}
   if(hungry&&ck.si===3&&Math.random()<.05){const x=pick(S.slimes);if(addFact(x,'culinaria','Lição: Guardar comida no outono ajuda a passar o inverno.'))log(`${x.name} sentiu fome no inverno e aprendeu: guardar comida no outono ajuda a passar o inverno.`)}
@@ -879,7 +1140,7 @@ function Engine(S){
   if(S.steps%5===0&&S.ideas.length)workIdeas();
   if(has('estaleiro')&&S.steps%4===0)add('refeicoes',.4*(S.buildings.find(b=>b.type==='estaleiro').nv||1));
   if(has('hangar')&&S.steps%60===0){const x=pick(S.slimes);gain(x,pick(DK),.6);if(Math.random()<.15)log(`Um aviãozinho voltou de longe e ${x.name} aprendeu uma novidade.`)}
-  if(S.steps%10===0&&has('mercado'))market();
+  if(S.steps%(hasRole('comercio')?4:10)===0&&has('mercado'))market();
  }
  function capOf(k){const n=S.slimes.length,cel=1+.5*cnt('celeiro');if(k==='frutas'||k==='refeicoes'||k==='insetos')return Math.round((300+60*n)*cel);if(k==='madeira'||k==='pedra'||k==='tijolos')return 400+80*n;if(k==='ferramentas'||k==='remedios')return 100+15*n;return 300+50*n}
  function run(steps){for(let i=0;i<steps;i++){step(i===steps-1);if(i%20===0)for(const k in S.res)if(S.res[k]>capOf(k))S.res[k]=capOf(k)}for(const k in S.res)S.res[k]=Math.round(Math.max(0,Math.min(S.res[k],capOf(k)))*100)/100}
@@ -1018,7 +1279,8 @@ function Engine(S){
   if(!S.history.length){hist(`${S.slimes[0]?S.slimes[0].name:'Azulim'} acordou na clareira da floresta e a história da vila começou.`);for(const id of Object.keys(S.disc))hist(`A vila já sabia: ${DISC[id][0]}.`);hist(`A vila está na ${eraName(S.era)}.`)}
  }
  if(!S.ideasScanned){S.ideasScanned=1;for(const x of S.slimes)for(const m of x.chat)if(m.r==='u'&&m.t&&safeText(m.t))teachIdea(x,m.a||'Visitante',m.t)}
- return{S,T,inB,isWet,home,has,needs,run,talk,capOf,known,available,dcost,invCost,eraName,eraIcon,calcEra,rpGain,ageDays,lifeOf,yearOf,clock:()=>clock(S.steps),learnResearch,localResearch,researchPlan,log,slimeWord,CONC,cn,brain,falaTier,FALA_N,brainProbs,genes,fitness,dBonus,PARTS,PURP,get fruitTrees(){return fruitTrees},get treeCount(){return treeCount}};
+ if(S._needProf){delete S._needProf;S.buildings=S.buildings.filter(b=>b.type!=='ponte');indexB();const ord=S.slimes.slice().sort((a,b)=>total(b)-total(a));for(const x of ord){if(x.prof)continue;const k=chooseProf(x);if(k)setProf(x,k)}log('🧑‍🔧 Os slimes organizaram os ofícios da vila: cada ofício tem vagas, e os mestres vão escolher aprendizes.');hist('A vila organizou os ofícios, com mestres e aprendizes.')}
+ return{S,T,inB,isWet,home,has,needs,run,talk,capOf,known,available,dcost,invCost,eraName,eraIcon,calcEra,rpGain,ageDays,lifeOf,yearOf,clock:()=>clock(S.steps),learnResearch,localResearch,researchPlan,log,profInfo,allProfs,profCap,profCount,bestArch,ROOFS,WINS,DECO,SPOIL,spoilMult,OBRAS,inZone,slimeWord,CONC,cn,brain,falaTier,FALA_N,brainProbs,genes,fitness,dBonus,PARTS,PURP,get fruitTrees(){return fruitTrees},get treeCount(){return treeCount}};
 }
 
 const Mundo={ERAS,ERAI,DISC,EVENTS,CULT,DOMS,DK,RES,B,TASK,BUGS,PRED,ENC,WIKI,NAMES,FRUITC,MAXS,Engine,newState,wikiSearch,total,level,profOf,profName,detect,clean,safeText,clock,SEASONS,DAYSTEPS,words,h2,vn,fbm,fmt};

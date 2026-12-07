@@ -37,7 +37,7 @@ const B={
  escola:{n:'Escola',tech:'escrita',req:{ciencia:60},max:1,cost:{madeira:80,pedra:60,tijolos:40},d:'Slimes novos nascem sabendo o dobro.'},
  mercado:{n:'Mercado',req:{construcao:80},max:1,cost:{madeira:100,tijolos:80},d:'Troca o que sobra pelo que falta.'},
  observatorio:{n:'Observatório',tech:'astronomia',req:{ciencia:120},max:1,cost:{pedra:150,tijolos:100},d:'Estudam o céu: todos aprendem 15% mais.'},
- ponte:{n:'Ponte',req:{construcao:120},max:1,cost:{madeira:200,pedra:100},d:'Liga as margens: a vila encontra espaço novo mais rápido.'},
+ ponte:{n:'Ponte',req:{construcao:120},max:0,cost:{madeira:200,pedra:100},d:'Liga as margens: a vila encontra espaço novo mais rápido.'},
  farol:{n:'Farol',req:{defesa:80},max:1,cost:{pedra:200,tijolos:120},d:'Luz forte à noite: os bichos quase não chegam perto.'},
  estabulo:{n:'Oficina de carroças',tech:'roda',req:{carpintaria:40},max:1,cost:{madeira:60},kw:'carroca carrocas carreta',d:'Carroças levam madeira e pedra mais rápido.'},
  estaleiro:{n:'Estaleiro',tech:'barco',req:{agua:60},max:1,cost:{madeira:120},kw:'barco barcos barquinho canoa jangada navio',d:'Barquinhos navegam pelo rio e pescam algas para a cozinha.'},
@@ -49,6 +49,7 @@ const B={
  antena:{n:'Torre de comunicação',tech:'internet',req:{ciencia:600},max:1,cost:{pedra:500,tijolos:500,ferramentas:100},d:'Liga as vilas: ideias viajam na hora.'},
  foguete:{n:'Plataforma de foguetes',tech:'foguete',req:{ciencia:900},max:1,cost:{pedra:1500,tijolos:1500,ferramentas:300},d:'De vez em quando um foguete sobe ao céu!'},
  custom:{n:'Construção inventada',req:{},max:0,cost:{},d:''},
+ obra:{n:'Grande obra',req:{},max:0,cost:{},d:'Obras enormes que a vila decide construir juntos com a sobra de recursos.'},
  design:{n:'Invenção dos slimes',req:{},max:0,cost:{},d:'Modelos de máquinas que os slimes desenharam sozinhos e que evoluem com o tempo.'},
  praca:{n:'Praça',req:{arte:30},cost:{pedra:25},d:'Mais bem-estar para todo mundo.'}
 };
