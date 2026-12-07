@@ -1,0 +1,95 @@
+name: Cérebro de IA dos slimes
+
+# Publica o servidor que liga o chat ao Claude Haiku (Cloudflare Worker).
+# Precisa de 3 segredos no repositório (Settings > Secrets and variables > Actions):
+#   ANTHROPIC_API_KEY, CLOUDFLARE_API_TOKEN e CLOUDFLARE_ACCOUNT_ID.
+# Sem eles, não faz nada e o chat continua com o cérebro local.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['ia/**', '.github/workflows/ia.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ia
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+    steps:
+      - name: Conferir os segredos
+        id: seg
+        run: |
+          faltam=""
+          [ -z "$ANTHROPIC_API_KEY" ] && faltam="$faltam ANTHROPIC_API_KEY"
+          [ -z "$CLOUDFLARE_API_TOKEN" ] && faltam="$faltam CLOUDFLARE_API_TOKEN"
+          [ -z "$CLOUDFLARE_ACCOUNT_ID" ] && faltam="$faltam CLOUDFLARE_ACCOUNT_ID"
+          if [ -n "$faltam" ]; then
+            echo "::warning::Ainda faltam os segredos:$faltam. O chat continua com o cérebro local."
+            echo "ok=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.seg.outputs.ok == '1'
+
+      - uses: actions/setup-node@v4
+        if: steps.seg.outputs.ok == '1'
+        with:
+          node-version: 22
+
+      - name: Instalar
+        if: steps.seg.outputs.ok == '1'
+        working-directory: ia
+        run: npm install --no-audit --no-fund
+
+      - name: Memória do servidor (KV)
+        if: steps.seg.outputs.ok == '1'
+        working-directory: ia
+        run: |
+          acha() { npx wrangler kv namespace list 2>/dev/null | node -e 'let b="";process.stdin.on("data",c=>b+=c).on("end",()=>{try{const i=b.search(/\[\s*[{\]]/);const l=JSON.parse(b.slice(i));const n=l.find(x=>/slimes-ia-memoria/.test(x.title));if(n)console.log(n.id)}catch(e){}})'; }
+          id=$(acha)
+          if [ -z "$id" ]; then npx wrangler kv namespace create slimes-ia-memoria; id=$(acha); fi
+          if [ -z "$id" ]; then echo "::error::Não consegui criar a memória (KV). Confira se o token da Cloudflare tem permissão de Workers KV Storage: Edit."; exit 1; fi
+          sed -i "s/^id = \"local\"/id = \"$id\"/" wrangler.toml
+
+      - name: Publicar o servidor
+        if: steps.seg.outputs.ok == '1'
+        working-directory: ia
+        run: |
+          npx wrangler deploy 2>&1 | tee deploy.log
+          url=$(grep -o 'https://[a-zA-Z0-9.-]*\.workers\.dev' deploy.log | head -1)
+          if [ -z "$url" ]; then echo "::error::O servidor foi publicado, mas sem endereço workers.dev. Abra a página Workers & Pages na Cloudflare uma vez para criar seu subdomínio e rode de novo."; exit 1; fi
+          echo "URL=$url" >> "$GITHUB_ENV"
+
+      - name: Guardar a chave da Anthropic no servidor
+        if: steps.seg.outputs.ok == '1'
+        working-directory: ia
+        run: |
+          f="$RUNNER_TEMP/segredos.json"
+          node -e 'require("fs").writeFileSync(process.argv[1],JSON.stringify({ANTHROPIC_API_KEY:process.env.ANTHROPIC_API_KEY}))' "$f"
+          npx wrangler secret bulk "$f"
+          rm -f "$f"
+
+      - name: Avisar a página onde está o servidor
+        if: steps.seg.outputs.ok == '1'
+        run: |
+          printf '{"url":"%s","modelo":"claude-haiku-5-5"}\n' "$URL" > ia-config.json
+          curl -s "$URL/estado" || true
+          if git diff --quiet -- ia-config.json 2>/dev/null && git ls-files --error-unmatch ia-config.json >/dev/null 2>&1; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ia-config.json
+          git commit -m "Liga o chat ao cérebro de IA"
+          git push

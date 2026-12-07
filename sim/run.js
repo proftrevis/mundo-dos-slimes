@@ -74,12 +74,25 @@ async function fbMessages(){
  }
  return n;
 }
+// ---- aprendizados das conversas com o Claude (o servidor da IA guarda por 7 dias; aqui viram conhecimento dos slimes) ----
+async function iaSync(){
+ let url=null;try{url=JSON.parse(fs.readFileSync(path.join(__dirname,'..','ia-config.json'),'utf8')).url}catch(e){}
+ if(process.env.IA_URL_TESTE)url=process.env.IA_URL_TESTE;else if(!/^https:\/\/[\w.-]+\.workers\.dev$/.test(url||''))return 0;
+ try{
+  const r=await fetch(`${url}/aprendizados?desde=${S.iaLast||0}`);if(!r.ok){console.log('Servidor da IA indisponível:',r.status);return 0}
+  const L=(await r.json()).aprendizados||[];let n=0;
+  for(const ap of L){S.iaLast=Math.max(S.iaLast||0,ap.t);const s=S.slimes.find(x=>x.id===ap.slime)||S.slimes[0];n+=E.learnAI(s,ap)}
+  try{const e=await (await fetch(url+'/estado')).json();console.log(`IA: gasto do mês US$ ${e.gastoMesUSD} de US$ ${e.limiteMesUSD}.`)}catch(e){}
+  return n;
+ }catch(e){console.log('Servidor da IA indisponível:',e.message);return 0}
+}
 function catchUp(){const steps=Math.max(1,Math.min(1500,Math.round((now-(S.last||now))/12000)));E.run(steps);return steps}
 
 (async()=>{
  if(mode==='tick'){
   const steps=catchUp();
   const nm=await fbMessages();if(nm)console.log(`Mensagens do Firebase: ${nm}.`);
+  const na=await iaSync();if(na)console.log(`Aprendizados das conversas com a IA: ${na}.`);
   const qd=(S.queue||[]).splice(0,2);
   for(const it of qd){const s=S.slimes.find(x=>x.id===it.slime)||S.slimes[0];await research(s,it.tema,it.tema,null,'porque alguém perguntou no chat',1)}
   if(!qd.length){const p=E.researchPlan();await research(p.s,p.tema,p.wiki,p.d,p.why)}

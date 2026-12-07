@@ -886,6 +886,29 @@ async function initFirebase(){
 }
 const nickEl=$('#nick');try{nickEl.value=localStorage.getItem('slimes-nick')||''}catch(e){}
 nickEl.onchange=()=>{try{localStorage.setItem('slimes-nick',nickEl.value.trim())}catch(e){}};
+// ---- cérebro de IA (Claude Haiku), quando a automação já publicou o servidor ----
+// O servidor guarda a chave e a trava de gasto. Se ele não responder ou o limite do mês acabar, volta o cérebro local.
+const IA={url:null,on:false};
+async function iaInit(){
+ try{const r=await fetch('ia-config.json',{cache:'no-store'});if(!r.ok)return;const c=await r.json();if(!c||!/^https:\/\/[\w.-]+\.workers\.dev$/.test(c.url||''))return;IA.url=c.url;
+  const e=await (await fetch(IA.url+'/estado',{cache:'no-store'})).json();IA.on=!!e.ativo}catch(e){IA.on=false}
+ if(IA.on)$('#how').textContent+=' 🤖 Os slimes respondem com a ajuda do Claude, uma inteligência artificial da Anthropic: o que você escreve no chat é enviado para ela criar a resposta (seu nome não vai junto). Não escreva nome completo, endereço, escola, telefone ou outros dados pessoais.';
+}
+async function iaTalk(s,text){
+ if(!IA.on)return null;
+ const hist=MY.of(s.id).filter(m=>(m.r==='u'||m.r==='s')&&!m.wait).slice(-6).map(m=>({r:m.r,t:String(m.t).replace(/^Pesquisa: /,'').slice(0,300)}));
+ try{const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),25000);
+  const r=await fetch(IA.url+'/conversa',{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({slime:s.id,texto:text.slice(0,400),historico:hist})});clearTimeout(tm);
+  const j=await r.json();if(j.fora){if(j.motivo==='limite')IA.on=false;return null}return j.resposta?j:null}catch(e){return null}
+}
+// mostra "pensando…" logo abaixo da pergunta e troca pela resposta do Claude; se não der, usa o cérebro local
+async function iaReply(s,text,local){
+ const now=Date.now();MY.add({slime:s.id,r:'u',t:text,at:now});MY.add({slime:s.id,r:'s',t:'…',wait:1,at:now+1});const m=MY.load()[MY.load().length-1];renderChat();
+ const j=await iaTalk(s,text);delete m.wait;
+ if(j){const ap=j.aprendizado||{};if(MINE&&(ap.fato||ap.construir)){E.learnAI(s,ap);saveMine()}
+  m.g=ap.fato||ap.construir?(MINE?'aprendeu uma coisa nova':'aprendeu uma coisa nova, entra no mundo em poucos minutos'):'';myUpdate(m,j.resposta);V[s.id].say={t:j.resposta.slice(0,140),until:performance.now()+6000};return true}
+ const r=local();m.g=r.gain>0?`+${fmt(r.gain)} de conhecimento${MINE?'':', entra no mundo em poucos minutos'}`:'';myUpdate(m,r.reply);V[s.id].say={t:r.reply,until:performance.now()+5000};smartFollow(s,r,text);return false;
+}
 async function sendFB(text,tipo){
  const s=sel(),f=FB.f,autor=(nickEl.value.trim()||'Visitante').replace(/[<>@]/g,'').slice(0,24);
  const b=f.writeBatch(FB.db);
@@ -894,6 +917,7 @@ async function sendFB(text,tipo){
  try{await b.commit()}catch(e){toast(String(e&&e.code).includes('permission')?'Calma! Espere uns segundinhos antes de mandar outra mensagem.':'Não consegui enviar agora. Tente de novo.');return false}
  const now=Date.now();
  if(tipo==='pesquisa'){MY.add({slime:s.id,r:'u',t:'Pesquisa: '+text.slice(0,80),at:now});MY.add({slime:s.id,r:'s',t:`Que legal! Vou pesquisar sobre “${text.slice(0,80)}” e conto o que descobri.`,at:now+1});}
+ else if(IA.on){iaReply(s,text,()=>{const clone=JSON.parse(JSON.stringify(S)),E2=Mu.Engine(clone),c=clone.slimes.find(x=>x.id===s.id);const r=E2.talk(c,autor,text);if(r.unknown&&r.topic)r.reply=r.reply.replace(/Ainda não sei responder isso… Vou pesquisar e te conto aqui no chat quando descobrir!/,'Boa pergunta!');return r})}
  else{const clone=JSON.parse(JSON.stringify(S)),E2=Mu.Engine(clone),c=clone.slimes.find(x=>x.id===s.id);const r=E2.talk(c,autor,text);if(r.unknown&&r.topic)r.reply=r.reply.replace(/Ainda não sei responder isso… Vou pesquisar e te conto aqui no chat quando descobrir!/,'Boa pergunta!');MY.add({slime:s.id,r:'u',t:text,at:now});MY.add({slime:s.id,r:'s',t:r.reply,g:r.gain>0?`+${fmt(r.gain)} de conhecimento, entra no mundo em poucos minutos`:'',at:now+1});V[s.id].say={t:r.reply,until:performance.now()+5000};renderChat();smartFollow(s,r,text)}
  renderChat();fast=Date.now()+10*60e3;schedule();return true;
 }
@@ -934,11 +958,11 @@ function moreAbout(s,text){const a=LASTA[s.id];if(!a)return false;const t=text.t
  else{for(const [,i] of rest)a.used.add(i);MY.add({slime:s.id,r:'s',t:rest.map(x=>x[0]).join(' ')+(a.sents.length>a.used.size?' Quer mais?':' E foi isso que eu aprendi!'),at:now+1})}
  renderChat();return true}
 const autorNick=()=>(nickEl.value.trim()||'Você').replace(/[<>@]/g,'').slice(0,24);
-function mineTalk(v){const s=sel(),now=Date.now();if(moreAbout(s,v))return;MY.add({slime:s.id,r:'u',t:v,at:now});const r=E.talk(s,autorNick(),v);if(r.unknown&&r.topic){r.reply=r.reply.replace(/Ainda não sei responder isso… Vou pesquisar e te conto aqui no chat quando descobrir!/,'Boa pergunta!');S.queue=S.queue.filter(q=>q.tema!==v.replace(/[?!.]+$/,'').slice(0,80))}MY.add({slime:s.id,r:'s',t:r.reply,g:r.gain>0?`+${fmt(r.gain)} de conhecimento`:'',at:now+1});V[s.id].say={t:r.reply,until:performance.now()+5000};saveMine();renderChat();smartFollow(s,r,v);if(S.queue.length)setTimeout(()=>mineResearch(),1500)}
+function mineTalk(v){const s=sel(),now=Date.now();if(IA.on){iaReply(s,v,()=>{const r=E.talk(s,autorNick(),v);if(r.unknown&&r.topic){r.reply=r.reply.replace(/Ainda não sei responder isso… Vou pesquisar e te conto aqui no chat quando descobrir!/,'Boa pergunta!');S.queue=S.queue.filter(q=>q.tema!==v.replace(/[?!.]+$/,'').slice(0,80))}saveMine();return r}).then(ok=>{if(ok){E.talk(s,autorNick(),v);S.queue=S.queue.filter(q=>q.tema!==v.replace(/[?!.]+$/,'').slice(0,80));saveMine()}});return}if(moreAbout(s,v))return;MY.add({slime:s.id,r:'u',t:v,at:now});const r=E.talk(s,autorNick(),v);if(r.unknown&&r.topic){r.reply=r.reply.replace(/Ainda não sei responder isso… Vou pesquisar e te conto aqui no chat quando descobrir!/,'Boa pergunta!');S.queue=S.queue.filter(q=>q.tema!==v.replace(/[?!.]+$/,'').slice(0,80))}MY.add({slime:s.id,r:'s',t:r.reply,g:r.gain>0?`+${fmt(r.gain)} de conhecimento`:'',at:now+1});V[s.id].say={t:r.reply,until:performance.now()+5000};saveMine();renderChat();smartFollow(s,r,v);if(S.queue.length)setTimeout(()=>mineResearch(),1500)}
 async function mineAsk(v){const s=sel(),now=Date.now();MY.add({slime:s.id,r:'u',t:'Pesquisa: '+v,at:now});MY.add({slime:s.id,r:'s',t:`Vou pesquisar sobre “${v}”! Um instante…`,at:now+1});renderChat();const x=await mineResearch(s,v,v,null,'porque você pediu');if(!x)toast(`${s.name} ainda está terminando outra pesquisa. Tente daqui a pouco.`)}
-$('#f').onsubmit=async e=>{e.preventDefault();const v=$('#msg').value.trim();if(!v||!S)return;$('#msg').value='';if(!MINE&&moreAbout(sel(),v))return;if(MINE)mineTalk(v);else if(FB.on)await sendFB(v,'conversa');else openIssue(`Mensagem para ${sel().name}`,v,'conversa')};
+$('#f').onsubmit=async e=>{e.preventDefault();const v=$('#msg').value.trim();if(!v||!S)return;$('#msg').value='';if(!MINE&&!IA.on&&moreAbout(sel(),v))return;if(MINE)mineTalk(v);else if(FB.on)await sendFB(v,'conversa');else openIssue(`Mensagem para ${sel().name}`,v,'conversa')};
 $('#research').onclick=async()=>{const v=$('#topic').value.trim();if(!v){toast('Escreva um tema para pesquisar.');return}$('#topic').value='';if(MINE)await mineAsk(v.slice(0,80));else if(FB.on)await sendFB(v,'pesquisa');else openIssue(`Pesquisa para ${sel().name}`,v,'pesquisa')};
-initFirebase();
+initFirebase();iaInit();
 setInterval(()=>{if(S)renderStats()},30000);
 {const mob=matchMedia('(max-width:900px)'),rrow=$('#topic').parentElement,mo=$('#moreopt');
  const apply=()=>{mo.style.display=mob.matches?'':'none';rrow.style.display=mob.matches&&mo.getAttribute('aria-expanded')!=='true'?'none':''};

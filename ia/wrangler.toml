@@ -1,0 +1,12 @@
+# Usado só em testes locais. A automação (.github/workflows/ia.yml) gera o arquivo de verdade com o id do KV.
+name = "slimes-ia"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+LIMITE_USD = "3.50"
+
+[[kv_namespaces]]
+binding = "KV"
+id = "local"

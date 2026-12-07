@@ -1181,6 +1181,16 @@ function Engine(S){
   const qi=ANS.qi||qInfo(text);
   return{reply,gain:g,resumo,unknown:!!ANS.unknown,topic:qi&&safeText(qi.topic)?qi.topic:null,qk:qi?qi.k:null};
  }
+ // aprendizados vindos das conversas com a IA (Claude): só fatos gerais e ideias de construção, nunca dados do visitante
+ function learnAI(s,ap){
+  if(!s||!ap)return 0;const mult=has('biblioteca')?1.25:1;let n=0;
+  const d=DOMS[ap.dominio]?ap.dominio:(profOf(s)||pick(DK));
+  const fato=String(ap.fato||'').replace(/[<>{}]/g,'').trim().slice(0,240);
+  if(fato.length>=12&&safeText(fato)&&!/https?:|www\.|@/.test(fato)&&addFact(s,d,fato)){gain(s,d,2*mult);n++;log(`💬 ${s.name} aprendeu numa conversa: ${fato}`)}
+  const obra=String(ap.construir||'').replace(/[^\p{L}\p{N} -]/gu,'').trim().slice(0,40);
+  if(obra.length>=3&&safeText(obra)){const r=teachIdea(s,'um visitante','construam '+obra);if(r){n++;gain(s,'construcao',1*mult)}}
+  return n;
+ }
  function learnResearch(s,tema,out,why,priv){
   if(priv||out.title)tema=out.title||'o que perguntaram';
   const g0=total(s),mult=has('biblioteca')?1.25:1;let n=0;
@@ -1214,5 +1224,5 @@ function Engine(S){
  }
  if(!S.ideasScanned){S.ideasScanned=1;for(const x of S.slimes)for(const m of x.chat)if(m.r==='u'&&m.t&&safeText(m.t))teachIdea(x,m.a||'Visitante',m.t)}
  if(S._needProf){delete S._needProf;S.buildings=S.buildings.filter(b=>b.type!=='ponte');indexB();const ord=S.slimes.slice().sort((a,b)=>total(b)-total(a));for(const x of ord){if(x.prof)continue;const k=chooseProf(x);if(k)setProf(x,k)}log('🧑‍🔧 Os slimes organizaram os ofícios da vila: cada ofício tem vagas, e os mestres vão escolher aprendizes.');hist('A vila organizou os ofícios, com mestres e aprendizes.')}
- return{futCost,invCost2,S,T,inB,isWet,home,has,needs,run,talk,capOf,known,available,dcost,invCost,eraName,eraIcon,calcEra,rpGain,ageDays,lifeOf,yearOf,clock:()=>clock(S.steps),learnResearch,localResearch,researchPlan,log,profInfo,allProfs,profCap,profCount,bestArch,ROOFS,WINS,DECO,SPOIL,spoilMult,OBRAS,inZone,slimeWord,CONC,cn,brain,falaTier,FALA_N,brainProbs,genes,fitness,dBonus,PARTS,PURP,get fruitTrees(){return fruitTrees},get treeCount(){return treeCount}};
+ return{learnAI,futCost,invCost2,S,T,inB,isWet,home,has,needs,run,talk,capOf,known,available,dcost,invCost,eraName,eraIcon,calcEra,rpGain,ageDays,lifeOf,yearOf,clock:()=>clock(S.steps),learnResearch,localResearch,researchPlan,log,profInfo,allProfs,profCap,profCount,bestArch,ROOFS,WINS,DECO,SPOIL,spoilMult,OBRAS,inZone,slimeWord,CONC,cn,brain,falaTier,FALA_N,brainProbs,genes,fitness,dBonus,PARTS,PURP,get fruitTrees(){return fruitTrees},get treeCount(){return treeCount}};
 }
